@@ -23,20 +23,25 @@
     "postinstall": "patch-package"
   },
   "dependencies": {
-    "vue-i18n": "^11.4.20"
+    "vue-i18n": "^11.4.24"
   },
   "devDependencies": {
     "patch-package": "^8.0.1",
     "tmp": "0.2.7",
-    "turbo": "^2.10.12",
+    "turbo": "^2.11.13",
     "uuid": "11.1.1"
   },
   "overrides": {
     "tmp": "0.2.7",
-    "fast-xml-parser": "5.12.1"
+    "fast-xml-parser": "5.12.1",
+    "decode-uri-component": "0.5.1",
+    "uuid": "11.1.1",
+    "esbuild": "0.28.2",
+    "minimatch": "11.0.10",
+    "glob": "15.0.0"
   },
   "engines": {
     "node": ">=26.13.1"
   },
-  "packageManager": "npm@11.16.0"
+  "packageManager": "npm@11.21.3"
 }
