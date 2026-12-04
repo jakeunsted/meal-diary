@@ -23,3 +23,16 @@ export {
 } from './reorder.ts';
 
 export type { ShoppingListItemLike, ShoppingListReorderChange } from './types.ts';
+
+export {
+  mergeItemNames,
+  mergeKey,
+  parseQuantity,
+  planShoppingListMerge,
+} from './merge.ts';
+export type {
+  MergeableShoppingItem,
+  ParsedShoppingItemName,
+  QuantityTerm,
+  ShoppingListMergePlan,
+} from './merge.ts';

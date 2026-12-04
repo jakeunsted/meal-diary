@@ -49,18 +49,58 @@ export {
   groupShoppingListItemsByCategory,
   isShoppingCategory,
   isShoppingListTab,
+  mergeItemNames,
+  mergeKey,
   moveShoppingListItemToCategory,
   moveShoppingListItemWithinCategory,
   normalizeShoppingItemName,
+  parseQuantity,
+  planShoppingListMerge,
   sortShoppingListItemsForDisplay,
 } from './shoppingList/index.ts';
 
 export type {
+  MergeableShoppingItem,
+  ParsedShoppingItemName,
+  QuantityTerm,
   ShoppingCategory,
   ShoppingListItemLike,
+  ShoppingListMergePlan,
   ShoppingListReorderChange,
   ShoppingListTab,
 } from './shoppingList/index.ts';
+
+export {
+  AGE_BANDS,
+  DEFAULT_PORTION_BY_AGE_BAND,
+  DIETS,
+  DIET_LABEL_KEYS,
+  DIET_SATISFIED_BY,
+  MAX_DISLIKES,
+  MAX_DISLIKE_LENGTH,
+  MAX_FAMILY_PROFILES,
+  MAX_PORTION,
+  MIN_PORTION,
+  UK_ALLERGENS,
+  UK_ALLERGEN_LABEL_KEYS,
+  findClashes,
+  isAgeBand,
+  isDiet,
+  isUkAllergen,
+  resolveEaters,
+  scaleQuantity,
+  servingsNeeded,
+  suggestAllergens,
+} from './dietary/index.ts';
+
+export type {
+  AgeBand,
+  Diet,
+  DietaryEater,
+  DietaryRecipe,
+  EaterClash,
+  UkAllergen,
+} from './dietary/index.ts';
 
 export {
   DEFAULT_LEGACY_MEAL_KEYS,

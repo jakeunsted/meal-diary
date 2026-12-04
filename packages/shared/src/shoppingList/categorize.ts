@@ -325,26 +325,36 @@ export function normalizeShoppingItemName(name: string): string {
 
 /**
  * Drop one trailing "(...)" group that contains no ")".
- * Linear scan so a long run of spaces or "(" cannot force regex backtracking.
  */
 function stripTrailingParenthetical(value: string): string {
+  return splitTrailingParenthetical(value)?.base ?? value;
+}
+
+/**
+ * Split one trailing "(...)" group that contains no ")" into the text before
+ * it and the text inside it. Returns null when there is no such group.
+ * Linear scan so a long run of spaces or "(" cannot force regex backtracking.
+ */
+export function splitTrailingParenthetical(
+  value: string,
+): { base: string; inner: string } | null {
   if (!value.endsWith(')')) {
-    return value;
+    return null;
   }
 
   let index = value.length - 2;
   while (index >= 0) {
     const char = value[index];
     if (char === ')') {
-      return value;
+      return null;
     }
     if (char === '(') {
-      return value.slice(0, index);
+      return { base: value.slice(0, index), inner: value.slice(index + 1, -1) };
     }
     index--;
   }
 
-  return value;
+  return null;
 }
 
 function matchesKeyword(normalized: string, keyword: string): boolean {
