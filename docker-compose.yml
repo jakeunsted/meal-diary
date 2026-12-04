@@ -17,6 +17,19 @@ services:
       timeout: 5s
       retries: 5
 
+  # Installs node_modules once. api, frontend and marketing share the volume, so their own
+  # installs must not run at the same time (concurrent npm installs leave half-extracted packages).
+  deps:
+    build:
+      context: .
+      dockerfile: api/Dockerfile.dev
+    volumes:
+      - .:/app
+      - root_node_modules:/app/node_modules
+    working_dir: /app
+    # Frontend runs last: the API script omits optional deps that the frontend's native packages need.
+    command: sh -c "sh scripts/docker-install-api.sh && sh scripts/docker-install-frontend.sh"
+
   api:
     build:
       context: .
@@ -25,6 +38,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      deps:
+        condition: service_completed_successfully
     env_file:
       # WEBHOOK_SHARED_SECRET must match the frontend env file or family live updates are rejected.
       - ./api/.env
@@ -34,7 +49,7 @@ services:
       - .:/app
       - root_node_modules:/app/node_modules
     working_dir: /app
-    command: sh -c "sh scripts/docker-install-api.sh && npm run dev --workspace=meal-diary-api"
+    command: npm run dev --workspace=meal-diary-api
 
   frontend:
     build:
@@ -42,7 +57,10 @@ services:
       dockerfile: frontend/Dockerfile.dev
     container_name: meal-diary-frontend
     depends_on:
-      - api
+      api:
+        condition: service_started
+      deps:
+        condition: service_completed_successfully
     ports:
       - "3000:3000"
     volumes:
@@ -52,7 +70,7 @@ services:
     env_file:
       # WEBHOOK_SHARED_SECRET must match the API env file or family live updates are rejected.
       - ./frontend/.env
-    command: sh -c "sh scripts/docker-install-frontend.sh && npm run dev --workspace=nuxt-app"
+    command: npm run dev --workspace=nuxt-app
 
   # Optional SEO marketing site (mealdiary.co.uk). Not required for product app work.
   marketing:
@@ -60,6 +78,9 @@ services:
       context: .
       dockerfile: apps/marketing/Dockerfile.dev
     container_name: meal-diary-marketing
+    depends_on:
+      deps:
+        condition: service_completed_successfully
     ports:
       - "3010:3010"
     volumes:

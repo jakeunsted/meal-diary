@@ -41,7 +41,7 @@
   "home": {
     "seo": {
       "title": "Meal Diary — shared weekly meal planner for households",
-      "description": "Plan the week together, keep recipes in one place (including import from URL), and shop from an aisle-sorted list. Free for small households; Family Plus when you need more."
+      "description": "Plan the week together, keep recipes in one place (including import from URL), and shop from an aisle-sorted list. Free for families of up to four; Family Plus when you need more."
     },
     "hero": {
       "brand": "Meal Diary",
@@ -168,11 +168,11 @@
     "note": "Prices and checkout live in the web app — we don’t hardcode amounts here so you always see what’s current.",
     "free": {
       "name": "Free",
-      "summary": "Enough for a small household getting started."
+      "summary": "Everything a family of four needs to plan, cook and shop together."
     },
     "familyPlus": {
       "name": "Family Plus",
-      "summary": "More members, more recipes, and planning further ahead.",
+      "summary": "More members, planning further ahead, and custom meal slots.",
       "trial": "Includes a 7-day trial when you upgrade in the app."
     },
     "rows": {
@@ -185,11 +185,11 @@
       "customSlots": "Custom meal slots"
     },
     "values": {
-      "freeMembers": "2",
+      "freeMembers": "4",
       "plusMembers": "8",
       "freeWeeks": "1",
       "plusWeeks": "Unlimited",
-      "freeRecipes": "10",
+      "freeRecipes": "Unlimited",
       "plusRecipes": "Unlimited",
       "yes": "Yes",
       "no": "No"

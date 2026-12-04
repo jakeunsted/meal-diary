@@ -157,7 +157,9 @@ const handleSubmit = async () => {
         const response = await api('/api/family-groups/join', {
           method: 'POST',
           silent: true,
-          body: { 
+          // Family-full is shown inline via resolveJoinErrorMessage, not the paywall
+          suppressPaywall: true,
+          body: {
             random_identifier: familyKey.value,
             user_id: user.id
           },

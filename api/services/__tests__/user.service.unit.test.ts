@@ -106,7 +106,7 @@ describe('createUser', () => {
     } as never);
 
     vi.spyOn(TrialRedemption, 'findOne').mockResolvedValue(null);
-    vi.spyOn(User, 'count').mockResolvedValue(2 as never);
+    vi.spyOn(User, 'count').mockResolvedValue(4 as never);
     vi.spyOn(Recipe, 'count').mockResolvedValue(0 as never);
 
     await expect(

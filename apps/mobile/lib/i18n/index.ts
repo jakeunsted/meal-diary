@@ -324,7 +324,7 @@ const resources = {
       plansPage: {
         title: 'Family Plus plans',
         intro:
-          'Compare free and paid features for your household. Family Plus unlocks more members, planning ahead, unlimited recipes, and more.',
+          'Compare free and paid features for your household. Family Plus unlocks up to 8 members, planning ahead, editing past weeks, and custom meals and categories.',
         free: 'Free',
         familyPlus: 'Family Plus',
         complimentary: 'Complimentary Family Plus',
@@ -333,7 +333,7 @@ const resources = {
         monthly: 'Monthly',
         yearly: 'Yearly',
         trialBadge: '7-day free trial',
-        freeDescription: 'Core meal diary and shopping list for couples.',
+        freeDescription: 'Shared meal diary, unlimited recipes and shopping list for up to 4 people.',
         currentPlanBadge: 'Always free',
         startFreeTrial: 'Start 7-day free trial',
         subscribeNow: 'Subscribe now',
@@ -356,7 +356,7 @@ const resources = {
         nativeBillingUnavailable:
           'In-app purchases need a Play testing install (not Expo Go). You can still upgrade on the web.',
         rows: {
-          familyMembers: 'More family members',
+          familyMembers: 'Up to 8 family members',
           weeksAhead: 'Plan further ahead',
           editPastWeeks: 'Edit past weeks',
           recipes: 'Unlimited recipes',

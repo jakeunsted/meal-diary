@@ -3,7 +3,7 @@ import { isWeekAheadAllowed } from '../../utils/weekEntitlements';
 
 interface MockApiOptions {
   userWithoutFamilyGroup?: boolean;
-  entitlementsProfile?: 'premium' | 'free' | 'freeRecipeLimit' | 'trialExpired' | 'paymentFailed' | 'trialExhausted' | 'customMealNamesLapse' | 'customMealNamesLapseNonOwner' | 'alreadyDefault';
+  entitlementsProfile?: 'premium' | 'free' | 'trialExpired' | 'paymentFailed' | 'trialExhausted' | 'customMealNamesLapse' | 'customMealNamesLapseNonOwner' | 'alreadyDefault';
   failResetMealSlots?: boolean;
   recipes?: Array<Record<string, any>>;
   recipeCategories?: Array<Record<string, any>>;
@@ -27,31 +27,33 @@ export interface EntitlementsFixtureOptions {
 export const createEntitlementsFixture = (options: EntitlementsFixtureOptions = {}) => {
   const plan = options.plan ?? 'premium';
   const isPremium = plan === 'premium';
+  const maxFamilyMembers = isPremium ? 8 : 4;
+  const familyMemberCount = options.usage?.familyMemberCount ?? 1;
 
   return {
     plan,
     status: options.status ?? (isPremium ? 'active' : 'active'),
     isComplimentary: false,
     features: {
-      family_members: options.features?.family_members ?? true,
+      family_members: options.features?.family_members ?? familyMemberCount < maxFamilyMembers,
       weeks_ahead: options.features?.weeks_ahead ?? true,
       edit_past_weeks: options.features?.edit_past_weeks ?? isPremium,
       recipes: options.features?.recipes ?? true,
-      recipe_to_shopping_list: options.features?.recipe_to_shopping_list ?? isPremium,
+      recipe_to_shopping_list: options.features?.recipe_to_shopping_list ?? true,
       custom_meal_slots: options.features?.custom_meal_slots ?? isPremium,
       custom_recipe_categories: options.features?.custom_recipe_categories ?? isPremium,
     },
     limits: {
-      maxFamilyMembers: isPremium ? 8 : 2,
-      maxRecipes: isPremium ? Number.POSITIVE_INFINITY : 10,
+      maxFamilyMembers,
+      maxRecipes: Number.POSITIVE_INFINITY,
       maxWeeksAhead: isPremium ? Number.POSITIVE_INFINITY : 1,
       canEditPastWeeks: isPremium,
-      canAddRecipeToShoppingList: isPremium,
+      canAddRecipeToShoppingList: true,
       canCustomizeMealSlots: isPremium,
       canUseCustomRecipeCategories: isPremium,
     },
     usage: {
-      familyMemberCount: options.usage?.familyMemberCount ?? 1,
+      familyMemberCount,
       recipeCount: options.usage?.recipeCount ?? 1,
     },
     trial: options.trial ?? undefined,
@@ -74,12 +76,6 @@ const resolveEntitlementsProfile = (profile: MockApiOptions['entitlementsProfile
   switch (profile) {
     case 'free':
       return createEntitlementsFixture({ plan: 'free' });
-    case 'freeRecipeLimit':
-      return createEntitlementsFixture({
-        plan: 'free',
-        features: { recipes: false },
-        usage: { recipeCount: 10 },
-      });
     case 'trialExpired':
       return createEntitlementsFixture({
         plan: 'free',
