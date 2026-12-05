@@ -21,4 +21,14 @@ export { findClashes } from './findClashes.ts';
 export { resolveEaters, scaleQuantity, servingsNeeded } from './servings.ts';
 export { suggestAllergens } from './suggestAllergens.ts';
 
-export type { DietaryEater, DietaryRecipe, EaterClash } from './types.ts';
+export type { DietaryEater, DietaryRecipe, EaterClash, FamilyProfile } from './types.ts';
+
+export { validateFamilyProfileInput } from './validateFamilyProfile.ts';
+export type {
+  FamilyProfileErrorCode,
+  FamilyProfileField,
+  FamilyProfileFieldError,
+  FamilyProfileValidationOptions,
+  FamilyProfileValidationResult,
+  FamilyProfileValues,
+} from './validateFamilyProfile.ts';

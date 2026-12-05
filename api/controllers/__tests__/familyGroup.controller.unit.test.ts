@@ -62,6 +62,11 @@ vi.mock('../../services/familyGroup.service.ts', () => ({
   deleteFamilyGroup: vi.fn(),
 }));
 
+vi.mock('../../services/familyMember.service.ts', () => ({
+  ensureAccountProfile: vi.fn().mockResolvedValue({ profile: { id: 1 }, created: true }),
+  deleteUserProfiles: vi.fn().mockResolvedValue(1),
+}));
+
 vi.mock('../../services/entitlements.service.ts', () => ({
   assertCanAddFamilyMember: vi.fn(),
 }));
@@ -79,6 +84,7 @@ import { handleEntitlementError } from '../../middleware/entitlement.middleware.
 import * as EntitlementsService from '../../services/entitlements.service.ts';
 import * as FamilyGroupService from '../../services/familyGroup.service.ts';
 import { trackEvent } from '../../utils/posthog.ts';
+import { deleteUserProfiles, ensureAccountProfile } from '../../services/familyMember.service.ts';
 import { ensureDefaultRecipeCategories } from '../../services/recipeCategories.service.ts';
 import {
   createFamilyGroup,
@@ -188,6 +194,59 @@ describe('familyGroup.controller', () => {
     await joinFamilyGroup(mockRequest({ random_identifier: 'able-boat-calm' }), stillOwner);
     expect(stillOwner.status).toHaveBeenCalledWith(409);
     expect(userUpdate).not.toHaveBeenCalled();
+  });
+
+  it('creates the owner\'s account profile and sends no server-side profile event', async () => {
+    userFindByPk.mockResolvedValue({
+      dataValues: { id: 5, username: 'jake', first_name: 'Jake', family_group_id: null },
+    });
+    const res = mockResponse();
+
+    await createFamilyGroup(mockRequest({ name: 'Home' }), res);
+
+    expect(ensureAccountProfile).toHaveBeenCalledWith(
+      4,
+      expect.objectContaining({ id: 5, first_name: 'Jake' })
+    );
+    expect(trackEvent).not.toHaveBeenCalledWith('5', 'family_profile_created', expect.anything());
+  });
+
+  it('switching group deletes the old profile inside the join transaction, then creates the new one', async () => {
+    familyGroupFindOne.mockResolvedValue({ dataValues: { id: 4 } });
+    userFindByPk.mockResolvedValue({ dataValues: { id: 5, username: 'jake', family_group_id: 10 } });
+    familyGroupFindByPk.mockImplementation(async (id: number) =>
+      id === 10 ? { dataValues: { id: 10, created_by: 99 } } : { dataValues: { id: 4, created_by: 99 } }
+    );
+    const res = mockResponse();
+
+    await joinFamilyGroup(mockRequest({ random_identifier: 'able-boat-calm' }), res);
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(deleteUserProfiles).toHaveBeenCalledWith(5, transaction);
+    expect(ensureAccountProfile).toHaveBeenCalledWith(
+      4,
+      expect.objectContaining({ id: 5 }),
+      transaction
+    );
+    expect(vi.mocked(deleteUserProfiles).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(ensureAccountProfile).mock.invocationCallOrder[0]
+    );
+    expect(vi.mocked(deleteUserProfiles).mock.invocationCallOrder[0]).toBeLessThan(
+      transaction.commit.mock.invocationCallOrder[0]
+    );
+    expect(trackEvent).not.toHaveBeenCalledWith('5', 'family_profile_created', expect.anything());
+  });
+
+  it('rolls back the join when deleting the old profile fails', async () => {
+    familyGroupFindOne.mockResolvedValue({ dataValues: { id: 4 } });
+    vi.mocked(deleteUserProfiles).mockRejectedValueOnce(new Error('db down'));
+    const res = mockResponse();
+
+    await joinFamilyGroup(mockRequest({ random_identifier: 'able-boat-calm' }), res);
+
+    expect(transaction.rollback).toHaveBeenCalled();
+    expect(transaction.commit).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(500);
   });
 
   it('returns a family group only to its members', async () => {

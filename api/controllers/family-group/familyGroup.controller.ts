@@ -9,6 +9,7 @@ import { ensureDefaultMealSlots } from '../../services/mealSlots.service.ts';
 import { ensureDefaultRecipeCategories } from '../../services/recipeCategories.service.ts';
 import * as FamilyGroupService from '../../services/familyGroup.service.ts';
 import * as EntitlementsService from '../../services/entitlements.service.ts';
+import { deleteUserProfiles, ensureAccountProfile } from '../../services/familyMember.service.ts';
 import { handleEntitlementError } from '../../middleware/entitlement.middleware.ts';
 import { trackEvent, getDistinctId } from '../../utils/posthog.ts';
 import { routeParamInt } from '../../utils/routeParam.ts';
@@ -64,6 +65,10 @@ export const createFamilyGroup = async (req: Request, res: Response) => {
 
     // The caller had no family when this request started, so this group is their membership.
     await User.update({ family_group_id: familyGroup.dataValues.id }, { where: { id: created_by } });
+
+    if (user) {
+      await ensureAccountProfile(Number(familyGroup.dataValues.id), user.dataValues);
+    }
 
     await Subscription.create({ family_group_id: Number(familyGroup.dataValues.id) });
 
@@ -150,6 +155,11 @@ export const joinFamilyGroup = async (req: Request, res: Response) => {
         { family_group_id: lockedFamily.dataValues.id },
         { where: { id: user_id }, transaction }
       );
+      // UK GDPR: switching group deletes the profile in the old group (never unlinks it).
+      await deleteUserProfiles(user_id, transaction);
+      if (currentUser) {
+        await ensureAccountProfile(Number(lockedFamily.dataValues.id), currentUser.dataValues, transaction);
+      }
       await transaction.commit();
     } catch (error) {
       await transaction.rollback();

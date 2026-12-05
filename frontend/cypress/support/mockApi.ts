@@ -131,6 +131,7 @@ interface MockApiState {
   shoppingList: Record<string, any>;
   recipes: Array<Record<string, any>>;
   recipeCategories: Array<Record<string, any>>;
+  familyProfiles: Array<Record<string, any>>;
   entitlements: Record<string, any>;
 }
 
@@ -180,6 +181,24 @@ const createWeeklyMeals = (weekStartDate: string) => {
     slots: slots.map((slot) => ({ ...slot })),
   }));
 };
+
+const createFamilyProfileFixture = (overrides: Record<string, any> = {}) => ({
+  id: 1,
+  family_group_id: 1,
+  user_id: null,
+  display_name: 'Member',
+  age_band: 'adult',
+  portion: 1,
+  allergens: [],
+  diets: [],
+  dislikes: [],
+  dietary_consent_at: null,
+  created_at: getIsoDate(),
+  updated_at: getIsoDate(),
+  ...overrides,
+});
+
+const DEFAULT_PORTION_BY_AGE_BAND: Record<string, number> = { adult: 1, teen: 1, child: 0.5, toddler: 0.25 };
 
 const createMockApiState = (options: MockApiOptions = {}): MockApiState => {
   const weekStartDate = getCurrentWeekStartKey();
@@ -278,6 +297,13 @@ const createMockApiState = (options: MockApiOptions = {}): MockApiState => {
     shoppingList,
     recipes,
     recipeCategories,
+    // A new family starts with only the user's own auto-created profile
+    familyProfiles: [
+      createFamilyProfileFixture({ id: 1, user_id: 1, display_name: 'Meal' }),
+      ...(options.userWithoutFamilyGroup
+        ? []
+        : [createFamilyProfileFixture({ id: 2, user_id: 2, display_name: 'family_member' })]),
+    ],
     entitlements: resolveEntitlementsProfile(options.entitlementsProfile),
   };
 };
@@ -904,6 +930,92 @@ export const installMockApi = (options: MockApiOptions = {}) => {
     }));
     req.reply({ statusCode: 200, body: { ok: true } });
   }).as('apiDeleteRecipeCategory');
+
+  // Family profiles: enough of the API's rules to drive the UI (consent, self-only, linked, limit)
+  let nextProfileId = 100;
+  const hasHealthData = (profile: Record<string, any>) =>
+    (profile.allergens?.length ?? 0) > 0 || (profile.diets?.length ?? 0) > 0;
+  const consentRequired = () => ({
+    statusCode: 400,
+    body: {
+      code: 'family_profile_invalid',
+      message: 'Invalid family profile',
+      errors: [{ field: 'dietary_consent', code: 'required' }],
+    },
+  });
+  const applyConsent = (profile: Record<string, any>, body: Record<string, any>) => {
+    if (!hasHealthData(profile)) {
+      profile.dietary_consent_at = null;
+    } else if (body.dietary_consent === true && !profile.dietary_consent_at) {
+      profile.dietary_consent_at = getIsoDate();
+    }
+  };
+
+  cy.intercept('GET', /\/api\/family-groups\/\d+\/members-profiles$/, (req) => {
+    req.reply({ statusCode: 200, body: { profiles: state.familyProfiles } });
+  }).as('apiGetFamilyProfiles');
+
+  cy.intercept('POST', /\/api\/family-groups\/\d+\/members-profiles$/, (req) => {
+    const { dietary_consent: _consent, ...body } = req.body ?? {};
+    if (state.familyProfiles.length >= 12) {
+      req.reply({ statusCode: 400, body: { code: 'family_profile_limit', message: 'A family can have up to 12 profiles' } });
+      return;
+    }
+    const profile = createFamilyProfileFixture({
+      ...body,
+      id: nextProfileId++,
+      user_id: null,
+      portion: body.portion ?? DEFAULT_PORTION_BY_AGE_BAND[body.age_band] ?? 1,
+    });
+    if (hasHealthData(profile) && req.body?.dietary_consent !== true) {
+      req.reply(consentRequired());
+      return;
+    }
+    applyConsent(profile, req.body ?? {});
+    state.familyProfiles.push(profile);
+    req.reply({ statusCode: 201, body: { profile } });
+  }).as('apiCreateFamilyProfile');
+
+  cy.intercept('PATCH', /\/api\/family-groups\/\d+\/members-profiles\/\d+$/, (req) => {
+    const profileId = Number(req.url.split('/').pop());
+    const profile = state.familyProfiles.find((entry) => entry.id === profileId);
+    if (!profile) {
+      req.reply({ statusCode: 404, body: { message: 'Profile not found' } });
+      return;
+    }
+    const { dietary_consent: _consent, ...body } = req.body ?? {};
+    const touchesHealthData = body.allergens !== undefined || body.diets !== undefined;
+    if (touchesHealthData && profile.user_id !== null && profile.user_id !== state.activeUser.id) {
+      req.reply({ statusCode: 403, body: { code: 'family_profile_dietary_self_only', message: 'Forbidden' } });
+      return;
+    }
+    const next = { ...profile, ...body, updated_at: getIsoDate() };
+    if (hasHealthData(next) && !profile.dietary_consent_at && req.body?.dietary_consent !== true) {
+      req.reply(consentRequired());
+      return;
+    }
+    applyConsent(next, req.body ?? {});
+    Object.assign(profile, next);
+    req.reply({ statusCode: 200, body: { profile } });
+  }).as('apiUpdateFamilyProfile');
+
+  cy.intercept('DELETE', /\/api\/family-groups\/\d+\/members-profiles\/\d+$/, (req) => {
+    const profileId = Number(req.url.split('/').pop());
+    const profile = state.familyProfiles.find((entry) => entry.id === profileId);
+    if (!profile) {
+      req.reply({ statusCode: 404, body: { message: 'Profile not found' } });
+      return;
+    }
+    if (profile.user_id !== null) {
+      req.reply({
+        statusCode: 409,
+        body: { code: 'family_profile_linked', message: "This profile belongs to a member of the family and can't be removed" },
+      });
+      return;
+    }
+    state.familyProfiles = state.familyProfiles.filter((entry) => entry.id !== profileId);
+    req.reply({ statusCode: 204 });
+  }).as('apiDeleteFamilyProfile');
 
   cy.intercept('GET', /\/api\/recipes\/family\/\d+(\?.*)?$/, (req) => {
     const search = req.query.search?.toString().toLowerCase() || '';

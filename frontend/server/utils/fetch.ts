@@ -71,6 +71,7 @@ export async function apiFetch<T = any>(path: string, options: ApiFetchOptions =
       feature: error.feature,
       upgradeUrl: error.upgradeUrl,
       plan: error.plan,
+      errors: error.errors,
     };
   }
 

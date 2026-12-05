@@ -12,6 +12,7 @@ import { DiarySyncReviewModal } from '@/components/diary/DiarySyncReviewModal';
 import { MealSlotsSettingsModal } from '@/components/diary/MealSlotsSettingsModal';
 import { SetMealModal } from '@/components/diary/SetMealModal';
 import { WeekCalendarPicker } from '@/components/diary/WeekCalendarPicker';
+import { FamilyProfilesPrompt } from '@/components/profile/FamilyProfilesPrompt';
 import { TourTarget } from '@/components/onboarding/TourTarget';
 import { WarningAlert } from '@/components/profile/WarningAlert';
 import { Box } from '@/components/ui/box';
@@ -251,6 +252,8 @@ export default function DiaryScreen() {
             <FontAwesome name="cog" size={16} color="rgba(241, 245, 249, 0.85)" />
           </Pressable>
         </Box>
+
+        <FamilyProfilesPrompt userId={userQuery.data?.id} />
 
         {diary.lastFetchError && !diary.loading ? (
           <Box

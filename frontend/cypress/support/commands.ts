@@ -81,6 +81,21 @@ Cypress.Commands.add('visitApp', (url: string, options: Partial<Cypress.VisitOpt
   });
 });
 
+// Answers PostHog's flags request (any host) with exactly these flags; unlisted flags are off
+Cypress.Commands.add('stubFeatureFlags', (flags: Record<string, boolean>) => {
+  cy.intercept(/\/flags\/?\?/, {
+    statusCode: 200,
+    body: {
+      featureFlags: flags,
+      featureFlagPayloads: {},
+      flags: Object.fromEntries(
+        Object.entries(flags).map(([key, enabled]) => [key, { key, enabled, variant: undefined, metadata: {}, reason: {} }])
+      ),
+      errorsWhileComputingFlags: false,
+    },
+  }).as('posthogFlags');
+});
+
 Cypress.Commands.add('loginViaUi', (options: LoginViaUiOptions = {}) => {
   cy.visitApp('/login');
   cy.get('[data-testid="login-email-input"]').clear().type(options.email || 'user@example.com');
@@ -95,6 +110,7 @@ declare global {
       mockApi(options?: MockApiOptions): Chainable<void>;
       visitApp(url: string, options?: Partial<VisitOptions>): Chainable<void>;
       loginViaUi(options?: LoginViaUiOptions): Chainable<void>;
+      stubFeatureFlags(flags: Record<string, boolean>): Chainable<void>;
     }
   }
 }

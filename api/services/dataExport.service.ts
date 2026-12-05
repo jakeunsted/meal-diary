@@ -8,6 +8,7 @@ import {
   Recipe,
   RecipeIngredient,
   RecipeCategory,
+  FamilyMember,
 } from '../db/models/associations.ts';
 import { sortRecipeCategories } from './recipeCategories.service.ts';
 
@@ -15,6 +16,8 @@ export interface UserDataExport {
   exportedAt: string;
   user: Record<string, any>;
   familyGroup: Record<string, any> | null;
+  /** All columns, including dietary_consent_at/_by as the record of consent. */
+  familyProfiles: Record<string, any>[];
   recipeCategories: Record<string, any>[];
   recipes: Record<string, any>[];
   mealDiaries: Record<string, any>[];
@@ -39,6 +42,7 @@ export const exportUserData = async (userId: number): Promise<UserDataExport> =>
   const familyGroupId = user.dataValues.family_group_id;
 
   let familyGroup: Record<string, any> | null = null;
+  let familyProfiles: Record<string, any>[] = [];
   let recipeCategories: Record<string, any>[] = [];
   let recipes: Record<string, any>[] = [];
   let mealDiaries: Record<string, any>[] = [];
@@ -47,6 +51,12 @@ export const exportUserData = async (userId: number): Promise<UserDataExport> =>
   if (familyGroupId) {
     const group = await FamilyGroup.findByPk(familyGroupId);
     familyGroup = group ? (group.toJSON() as Record<string, any>) : null;
+
+    const profileRows = await FamilyMember.findAll({
+      where: { family_group_id: familyGroupId },
+      order: [['id', 'ASC']],
+    });
+    familyProfiles = profileRows.map((profile) => profile.toJSON() as Record<string, any>);
 
     const categoryRows = await RecipeCategory.findAll({
       where: { family_group_id: familyGroupId },
@@ -99,6 +109,7 @@ export const exportUserData = async (userId: number): Promise<UserDataExport> =>
     exportedAt: new Date().toISOString(),
     user: userJson,
     familyGroup,
+    familyProfiles,
     recipeCategories,
     recipes,
     mealDiaries,

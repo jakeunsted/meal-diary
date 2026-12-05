@@ -6,6 +6,7 @@ import {
   ShoppingList,
   Recipe,
   RecipeCategory,
+  FamilyMember,
 } from '../../db/models/associations.ts';
 import { exportUserData } from '../dataExport.service.ts';
 
@@ -61,11 +62,25 @@ describe('exportUserData', () => {
     vi.spyOn(ShoppingList, 'findAll').mockResolvedValue([
       { toJSON: () => ({ id: 1, family_group_id: 7 }) },
     ] as never);
+    const consentAt = new Date('2026-12-01T09:00:00.000Z');
+    const profileFind = vi.spyOn(FamilyMember, 'findAll').mockResolvedValue([
+      {
+        toJSON: () => ({
+          id: 4,
+          family_group_id: 7,
+          user_id: null,
+          display_name: 'Ava',
+          allergens: ['milk'],
+          dietary_consent_at: consentAt,
+          dietary_consent_by: 1,
+        }),
+      },
+    ] as never);
 
     const result = await exportUserData(1);
 
     expect(Object.keys(result).sort()).toEqual(
-      ['exportedAt', 'familyGroup', 'mealDiaries', 'recipeCategories', 'recipes', 'shoppingLists', 'user'].sort()
+      ['exportedAt', 'familyGroup', 'familyProfiles', 'mealDiaries', 'recipeCategories', 'recipes', 'shoppingLists', 'user'].sort()
     );
     expect(result.exportedAt).toEqual(expect.any(String));
     expect(result.user).not.toHaveProperty('password_hash');
@@ -83,6 +98,19 @@ describe('exportUserData', () => {
     ]);
     expect(result.mealDiaries).toHaveLength(1);
     expect(result.shoppingLists).toHaveLength(1);
+    expect(profileFind).toHaveBeenCalledWith({
+      where: { family_group_id: 7 },
+      order: [['id', 'ASC']],
+    });
+    // Both consent columns are exported as the record that consent was given
+    expect(result.familyProfiles).toEqual([
+      expect.objectContaining({
+        id: 4,
+        display_name: 'Ava',
+        dietary_consent_at: consentAt,
+        dietary_consent_by: 1,
+      }),
+    ]);
   });
 
   it('returns empty collections and null family for a user with no family group', async () => {
@@ -95,6 +123,7 @@ describe('exportUserData', () => {
     const result = await exportUserData(1);
 
     expect(result.familyGroup).toBeNull();
+    expect(result.familyProfiles).toEqual([]);
     expect(result.recipeCategories).toEqual([]);
     expect(result.recipes).toEqual([]);
     expect(result.mealDiaries).toEqual([]);

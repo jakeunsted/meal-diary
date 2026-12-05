@@ -4,6 +4,7 @@ import ShoppingList from './ShoppingList.model.ts';
 import MealDiary from './MealDiary.model.ts';
 import DailyMeal from './DailyMeal.model.ts';
 import MealSlot from './MealSlot.model.ts';
+import FamilyMember from './FamilyMember.model.ts';
 import DailyMealEntry from './DailyMealEntry.model.ts';
 import RefreshToken from './RefreshToken.model.ts';
 import PasswordResetToken from './PasswordResetToken.model.ts';
@@ -191,6 +192,27 @@ MealSlot.belongsTo(FamilyGroup, {
   foreignKeyConstraint: true,
 });
 
+// FamilyGroup <-> FamilyMember associations
+FamilyGroup.hasMany(FamilyMember, {
+  foreignKey: 'family_group_id',
+  foreignKeyConstraint: true,
+  as: 'familyMembers',
+});
+FamilyMember.belongsTo(FamilyGroup, {
+  foreignKey: 'family_group_id',
+  foreignKeyConstraint: true,
+});
+
+// User <-> FamilyMember associations (linked account profile)
+User.hasMany(FamilyMember, {
+  foreignKey: 'user_id',
+  foreignKeyConstraint: true,
+});
+FamilyMember.belongsTo(User, {
+  foreignKey: 'user_id',
+  foreignKeyConstraint: true,
+});
+
 // DailyMeal <-> DailyMealEntry associations
 DailyMeal.hasMany(DailyMealEntry, {
   foreignKey: 'daily_meal_id',
@@ -284,6 +306,7 @@ export {
   MealDiary,
   DailyMeal,
   MealSlot,
+  FamilyMember,
   DailyMealEntry,
   RefreshToken,
   PasswordResetToken,

@@ -7,6 +7,8 @@ import FamilyGroup from '../db/models/FamilyGroup.model.ts';
 import Recipe from '../db/models/Recipe.model.ts';
 import RefreshToken from '../db/models/RefreshToken.model.ts';
 import { deleteFamilyGroupData } from './familyGroup.service.ts';
+import { deleteUserProfiles, ensureAccountProfile } from './familyMember.service.ts';
+import FamilyMember from '../db/models/FamilyMember.model.ts';
 import { deletePersonData } from '../utils/posthog.ts';
 import { assertCanAddFamilyMember } from './entitlements.service.ts';
 import { normalizeEmail } from '../utils/normalizeEmail.ts';
@@ -165,6 +167,10 @@ export const createUser = async (userData: CreateUserData): Promise<{
       terms_accepted_at: new Date()
     }, { transaction }) as User & UserAttributes;
 
+    if (resolvedFamilyGroupId) {
+      await ensureAccountProfile(resolvedFamilyGroupId, newUser.dataValues, transaction);
+    }
+
     await transaction.commit();
 
     return {
@@ -299,6 +305,16 @@ export const deleteUserAccount = async (
     await Recipe.update(
       { created_by: null },
       { where: { created_by: userId }, transaction }
+    );
+
+    // UK GDPR erasure: delete (not unlink) the user's own profiles, with their
+    // allergies, diets and dislikes, before the account goes.
+    await deleteUserProfiles(userId, transaction);
+    // Consent records they gave for others keep the timestamp but drop the user id
+    // (mirrors the FK's ON DELETE SET NULL).
+    await FamilyMember.update(
+      { dietary_consent_by: null },
+      { where: { dietary_consent_by: userId }, transaction }
     );
 
     await RefreshToken.destroy({ where: { user_id: userId }, transaction });

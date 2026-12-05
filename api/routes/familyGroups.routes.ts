@@ -3,6 +3,7 @@ import * as familyGroupController from '../controllers/family-group/familyGroup.
 import * as entitlementsController from '../controllers/entitlements/entitlements.controller.ts';
 import * as mealSlotsController from '../controllers/meal-slots/mealSlots.controller.ts';
 import * as recipeCategoriesController from '../controllers/recipe-categories/recipeCategories.controller.ts';
+import * as familyMemberController from '../controllers/family-member/familyMember.controller.ts';
 import { authenticateToken, requireFamilyMember } from '../middleware/auth.middleware.ts';
 
 const router = express.Router();
@@ -614,6 +615,211 @@ router.patch('/:family_group_id/recipe-categories/:category_id', authenticateTok
 router.delete('/:family_group_id/recipe-categories/:category_id', authenticateToken, requireFamilyMember, async (req, res, next) => {
   try {
     await recipeCategoriesController.deleteRecipeCategoryById(req, res);
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * @openapi
+ * components:
+ *   schemas:
+ *     FamilyProfile:
+ *       type: object
+ *       properties:
+ *         id:
+ *           type: integer
+ *         family_group_id:
+ *           type: integer
+ *         user_id:
+ *           type: integer
+ *           nullable: true
+ *           description: Set only for a member's own profile
+ *         display_name:
+ *           type: string
+ *           maxLength: 32
+ *         age_band:
+ *           type: string
+ *           enum: [adult, teen, child, toddler]
+ *         portion:
+ *           type: number
+ *         allergens:
+ *           type: array
+ *           items:
+ *             type: string
+ *         diets:
+ *           type: array
+ *           items:
+ *             type: string
+ *         dislikes:
+ *           type: array
+ *           items:
+ *             type: string
+ *         dietary_consent_at:
+ *           type: string
+ *           format: date-time
+ *           nullable: true
+ *         created_at:
+ *           type: string
+ *           format: date-time
+ *         updated_at:
+ *           type: string
+ *           format: date-time
+ *     FamilyProfileInput:
+ *       type: object
+ *       properties:
+ *         display_name:
+ *           type: string
+ *           maxLength: 32
+ *         age_band:
+ *           type: string
+ *           enum: [adult, teen, child, toddler]
+ *         portion:
+ *           type: number
+ *           minimum: 0.25
+ *           maximum: 2
+ *         allergens:
+ *           type: array
+ *           items:
+ *             type: string
+ *         diets:
+ *           type: array
+ *           items:
+ *             type: string
+ *         dislikes:
+ *           type: array
+ *           maxItems: 20
+ *           items:
+ *             type: string
+ *             maxLength: 32
+ *         dietary_consent:
+ *           type: boolean
+ *           description: Required (true) when allergens or diets end up non-empty and no consent is recorded
+ */
+
+/**
+ * @openapi
+ * /family-groups/{family_group_id}/members-profiles:
+ *   get:
+ *     summary: List the family's profiles (ordered by id)
+ *     tags: [FamilyProfiles]
+ *     parameters:
+ *       - in: path
+ *         name: family_group_id
+ *         schema:
+ *           type: integer
+ *         required: true
+ *     responses:
+ *       200:
+ *         description: "{ profiles: FamilyProfile[] }"
+ *       403:
+ *         description: Not a member of the family
+ *   post:
+ *     summary: Add a profile for someone without an account
+ *     tags: [FamilyProfiles]
+ *     parameters:
+ *       - in: path
+ *         name: family_group_id
+ *         schema:
+ *           type: integer
+ *         required: true
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/FamilyProfileInput'
+ *     responses:
+ *       201:
+ *         description: Created profile, as { profile }
+ *       400:
+ *         description: family_profile_invalid with errors[], or family_profile_limit
+ *       403:
+ *         description: Not a member of the family
+ */
+router.get('/:family_group_id/members-profiles', authenticateToken, requireFamilyMember, async (req, res, next) => {
+  try {
+    await familyMemberController.getFamilyProfiles(req, res);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/:family_group_id/members-profiles', authenticateToken, requireFamilyMember, async (req, res, next) => {
+  try {
+    await familyMemberController.postFamilyProfile(req, res);
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * @openapi
+ * /family-groups/{family_group_id}/members-profiles/{profile_id}:
+ *   patch:
+ *     summary: Update a family profile (any subset of fields)
+ *     tags: [FamilyProfiles]
+ *     parameters:
+ *       - in: path
+ *         name: family_group_id
+ *         schema:
+ *           type: integer
+ *         required: true
+ *       - in: path
+ *         name: profile_id
+ *         schema:
+ *           type: integer
+ *         required: true
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             $ref: '#/components/schemas/FamilyProfileInput'
+ *     responses:
+ *       200:
+ *         description: Updated profile, as { profile }
+ *       400:
+ *         description: family_profile_invalid with errors[], or invalid profile id
+ *       403:
+ *         description: Not a member, or family_profile_dietary_self_only (another member's linked profile)
+ *       404:
+ *         description: Profile not found
+ *   delete:
+ *     summary: Delete a family profile created by hand
+ *     tags: [FamilyProfiles]
+ *     parameters:
+ *       - in: path
+ *         name: family_group_id
+ *         schema:
+ *           type: integer
+ *         required: true
+ *       - in: path
+ *         name: profile_id
+ *         schema:
+ *           type: integer
+ *         required: true
+ *     responses:
+ *       204:
+ *         description: Profile deleted
+ *       400:
+ *         description: Invalid profile id
+ *       404:
+ *         description: Profile not found
+ *       409:
+ *         description: family_profile_linked (profile belongs to a member)
+ */
+router.patch('/:family_group_id/members-profiles/:profile_id', authenticateToken, requireFamilyMember, async (req, res, next) => {
+  try {
+    await familyMemberController.patchFamilyProfile(req, res);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.delete('/:family_group_id/members-profiles/:profile_id', authenticateToken, requireFamilyMember, async (req, res, next) => {
+  try {
+    await familyMemberController.deleteFamilyProfileById(req, res);
   } catch (error) {
     next(error);
   }

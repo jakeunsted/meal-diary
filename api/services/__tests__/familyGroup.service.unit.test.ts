@@ -12,6 +12,7 @@ import {
   Recipe,
   RecipeIngredient,
   Subscription,
+  FamilyMember,
 } from '../../db/models/associations.ts';
 import {
   leaveFamilyGroup,
@@ -44,8 +45,13 @@ describe('leaveFamilyGroup', () => {
   });
 
   it('unlinks a regular member, leaving shared data untouched', async () => {
+    const transaction = { id: 'tx' };
     vi.spyOn(FamilyGroup, 'findByPk').mockResolvedValue(fakeGroup(5, 1) as never);
+    vi.spyOn(sequelize, 'transaction').mockImplementation((async (
+      callback: (t: unknown) => Promise<unknown>
+    ) => callback(transaction)) as never);
     const update = vi.spyOn(User, 'update').mockResolvedValue([1]);
+    vi.spyOn(FamilyMember, 'destroy').mockResolvedValue(1);
     const groupDestroy = vi.spyOn(FamilyGroup, 'destroy');
     const diaryDestroy = vi.spyOn(MealDiary, 'destroy');
 
@@ -53,10 +59,38 @@ describe('leaveFamilyGroup', () => {
 
     expect(update).toHaveBeenCalledWith(
       { family_group_id: null },
-      { where: { id: 2, family_group_id: 5 } }
+      { where: { id: 2, family_group_id: 5 }, transaction }
     );
     expect(groupDestroy).not.toHaveBeenCalled();
     expect(diaryDestroy).not.toHaveBeenCalled();
+  });
+
+  it("deletes (not unlinks) the leaver's profile in the same transaction (UK GDPR)", async () => {
+    const transaction = { id: 'tx' };
+    vi.spyOn(FamilyGroup, 'findByPk').mockResolvedValue(fakeGroup(5, 1) as never);
+    vi.spyOn(sequelize, 'transaction').mockImplementation((async (
+      callback: (t: unknown) => Promise<unknown>
+    ) => callback(transaction)) as never);
+    vi.spyOn(User, 'update').mockResolvedValue([1]);
+    const profileDestroy = vi.spyOn(FamilyMember, 'destroy').mockResolvedValue(1);
+    const profileUpdate = vi.spyOn(FamilyMember, 'update');
+
+    await leaveFamilyGroup(5, 2);
+
+    expect(profileDestroy).toHaveBeenCalledWith({ where: { user_id: 2 }, transaction });
+    expect(profileUpdate).not.toHaveBeenCalled();
+  });
+
+  it('keeps the user in the group when the profile delete fails', async () => {
+    vi.spyOn(FamilyGroup, 'findByPk').mockResolvedValue(fakeGroup(5, 1) as never);
+    // A real transaction rolls back when the callback throws; surfacing the error is what matters here.
+    vi.spyOn(sequelize, 'transaction').mockImplementation((async (
+      callback: (t: unknown) => Promise<unknown>
+    ) => callback({})) as never);
+    vi.spyOn(User, 'update').mockResolvedValue([1]);
+    vi.spyOn(FamilyMember, 'destroy').mockRejectedValue(new Error('db down'));
+
+    await expect(leaveFamilyGroup(5, 2)).rejects.toThrow('db down');
   });
 });
 
@@ -125,6 +159,7 @@ describe('deleteFamilyGroup', () => {
       ingredients: vi.spyOn(RecipeIngredient, 'destroy').mockResolvedValue(0),
       recipes: vi.spyOn(Recipe, 'destroy').mockResolvedValue(0),
       subscriptions: vi.spyOn(Subscription, 'destroy').mockResolvedValue(0),
+      profiles: vi.spyOn(FamilyMember, 'destroy').mockResolvedValue(0),
       unlink: vi.spyOn(User, 'update').mockResolvedValue([1]),
       group: vi.spyOn(FamilyGroup, 'destroy').mockResolvedValue(1),
     };
@@ -164,6 +199,12 @@ describe('deleteFamilyGroup', () => {
     );
     expect(spies.group).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 5 } })
+    );
+    expect(spies.profiles).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { family_group_id: 5 } })
+    );
+    expect(spies.profiles.mock.invocationCallOrder[0]).toBeLessThan(
+      spies.group.mock.invocationCallOrder[0]
     );
   });
 });
