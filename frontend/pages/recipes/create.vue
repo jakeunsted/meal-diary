@@ -90,6 +90,8 @@
         v-else-if="creationMode === 'manual'"
         :submitLabel="$t('Create Recipe')"
         :isLoading="recipeStore.loading"
+        :show-dietary="allergenTagsEnabled"
+        :suggest-dietary="true"
         @submit="handleCreate"
         @cancel="router.push('/recipes')"
       >
@@ -156,6 +158,7 @@ definePageMeta({
   middleware: 'auth'
 });
 
+import { FEATURE_FLAGS, recipeTagsSavedProperties } from '@meal-diary/shared';
 import { useRecipeStore } from '~/stores/recipe';
 import { useUserStore } from '~/stores/user';
 import RecipeForm from '~/components/recipe/RecipeForm.vue';
@@ -169,6 +172,7 @@ const { t } = useI18n();
 const { track } = useAnalytics();
 const { hasFeature, refreshEntitlements } = useEntitlements();
 const { openPaywall } = usePaywall();
+const { enabled: allergenTagsEnabled } = useFeatureFlag(FEATURE_FLAGS.allergenTags);
 
 const canCreateRecipe = hasFeature('recipes');
 const categoryIds = ref<number[]>([]);
@@ -237,6 +241,9 @@ const handleCreate = async (formData) => {
     });
     if (recipe) {
       track('recipe_created');
+      if (allergenTagsEnabled.value && formData.allergens) {
+        track('recipe_tags_saved', recipeTagsSavedProperties(formData, true, 'create'));
+      }
       router.push(`/recipes/${recipe.id}`);
     }
   } catch (error) {

@@ -16,6 +16,8 @@ export interface DietaryRecipe {
   allergens?: readonly string[] | null;
   diets?: readonly string[] | null;
   ingredients?: readonly { name: string }[] | null;
+  /** Null or missing means the tags have not been checked yet. */
+  dietary_reviewed_at?: string | Date | null;
 }
 
 export interface EaterClash {

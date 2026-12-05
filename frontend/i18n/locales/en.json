@@ -605,5 +605,25 @@
       "skip": "Skip for now",
       "continue": "Continue to diary"
     }
+  },
+  "recipeDietary": {
+    "title": "Allergens and diets",
+    "allergensLabel": "Contains allergens",
+    "dietsLabel": "Suitable for",
+    "suggested": "Suggested",
+    "suggestionsHint": "We've ticked allergens we spotted in the ingredients. Untick any that are wrong.",
+    "checkLabels": "Check labels, suggestions can miss things.",
+    "notReviewed": "Allergens and diets haven't been checked for this recipe yet.",
+    "review": "Check tags",
+    "noneTagged": "No allergens or diets tagged.",
+    "clashTitle": "Doesn't suit everyone",
+    "clashAllergens": "{name}: allergy to {list}",
+    "clashDiets": "{name}: not tagged {list}",
+    "clashDislikes": "{name}: doesn't like {list}",
+    "noClashes": "No clashes with your family's allergies, diets or dislikes.",
+    "profilesFailed": "Couldn't load your family, so clashes aren't shown.",
+    "safeFilter": "Safe for everyone",
+    "safeFilterHint": "Checked recipes with no clashes for anyone. Check labels.",
+    "safeFilterEmpty": "No checked recipes suit everyone yet. Check a recipe's tags to see it here."
   }
 }

@@ -57,7 +57,7 @@ export interface FamilyProfileValidationResult {
   errors: FamilyProfileFieldError[];
 }
 
-const validateKeys = <T extends string>(
+export const validateKeys = <T extends string>(
   raw: unknown,
   isKey: (value: unknown) => value is T
 ): { value?: T[]; code?: FamilyProfileErrorCode } => {

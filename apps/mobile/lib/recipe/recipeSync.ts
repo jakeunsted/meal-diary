@@ -191,6 +191,9 @@ export async function saveRecipeEdit(
   const yours = toRecipeSyncValue({
     ...current,
     ...input.payload,
+    // Tags ride along only when the form sent them; undefined keys drop out of the sync value.
+    allergens: input.payload.allergens,
+    diets: input.payload.diets,
     category_ids: input.payload.category_ids
       ?? current?.categories?.map((category) => category.id),
   });
@@ -389,7 +392,7 @@ export async function keepRecipeTheirs(
   } else {
     const current = queryClient.getQueryData<Recipe>(recipeKeys.detail(conflict.recipeId));
     if (current) {
-      showRecipe(queryClient, familyGroupId, overlayRecipe(current, conflict.theirs));
+      showRecipe(queryClient, familyGroupId, overlayRecipe(current, conflict.theirs, false));
     }
   }
   patchStatus(familyGroupId, {});

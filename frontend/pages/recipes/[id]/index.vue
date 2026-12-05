@@ -67,6 +67,14 @@
         {{ recipe.portions }} {{ $t('portions') }}
       </div>
 
+      <RecipeDietarySummary
+        v-if="allergenTagsEnabled"
+        :recipe="recipe"
+        :profiles="familyStore.profiles"
+        :profiles-error="familyStore.profilesError"
+        :profiles-loaded="familyStore.profilesLoaded"
+      />
+
       <!-- Ingredients -->
       <div v-if="recipe.ingredients?.length" class="mb-6">
         <h2 class="text-lg font-semibold mb-3">{{ $t('Ingredients') }}</h2>
@@ -152,8 +160,11 @@ definePageMeta({
   middleware: 'auth'
 });
 
+import { FEATURE_FLAGS } from '@meal-diary/shared';
 import { useRecipeStore } from '~/stores/recipe';
 import { useUserStore } from '~/stores/user';
+import { useFamilyStore } from '~/stores/family';
+import RecipeDietarySummary from '~/components/recipe/RecipeDietarySummary.vue';
 import { useApi } from '~/composables/useApi';
 import { useToast } from '~/composables/useToast';
 import { extractEntitlementError } from '~/utils/httpError';
@@ -169,6 +180,18 @@ const { track } = useAnalytics();
 const { hasFeature, billing, refreshEntitlements } = useEntitlements();
 const { openPaywall } = usePaywall();
 const { t } = useI18n();
+const familyStore = useFamilyStore();
+const { enabled: allergenTagsEnabled } = useFeatureFlag(FEATURE_FLAGS.allergenTags);
+
+// Clashes need every family profile
+// ponytail: refetches on each visit so clashes see other members' edits; the last list stays usable meanwhile.
+watch(
+  [allergenTagsEnabled, () => userStore.user?.family_group_id],
+  ([enabled, familyGroupId]) => {
+    if (enabled && familyGroupId) void familyStore.fetchProfiles();
+  },
+  { immediate: true }
+);
 
 const addToShoppingListModalRef = ref<{ showModal: () => void; closeModal: () => void } | null>(null);
 const isAddingToShoppingList = ref(false);

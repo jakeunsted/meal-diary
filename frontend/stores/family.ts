@@ -46,7 +46,17 @@ export const useFamilyStore = defineStore('family', {
     profiles: [] as FamilyProfile[],
     profilesLoading: false,
     profilesError: false,
+    /** Family group the current `profiles` were fetched for. */
+    profilesLoadedFor: null as number | null,
   }),
+
+  getters: {
+    /** Profiles for the user's current family are loaded and the last fetch succeeded. */
+    profilesLoaded: (state) =>
+      state.profilesLoadedFor !== null &&
+      state.profilesLoadedFor === useUserStore().user?.family_group_id &&
+      !state.profilesError,
+  },
 
   actions: {
     async fetchMembers() {
@@ -188,6 +198,7 @@ export const useFamilyStore = defineStore('family', {
           { silent: true }
         );
         this.profiles = response.profiles ?? [];
+        this.profilesLoadedFor = familyGroupId;
       } catch (err) {
         console.error('Error fetching family profiles:', err);
         this.profilesError = true;
@@ -244,6 +255,7 @@ export const useFamilyStore = defineStore('family', {
       this.membersLastFetched = null;
       this.groupLastFetched = null;
       this.profiles = [];
+      this.profilesLoadedFor = null;
     }
   }
 }); 

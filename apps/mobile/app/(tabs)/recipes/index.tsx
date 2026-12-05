@@ -1,6 +1,8 @@
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import {
+  FEATURE_FLAGS,
   countRecipesForCategoryTabs,
+  isRecipeSafeForEveryone,
   recipeMatchesCategoryFilter,
   type RecipeCategoryFilter,
 } from '@meal-diary/shared';
@@ -11,6 +13,7 @@ import {
   ActivityIndicator,
   Pressable,
   RefreshControl,
+  Switch,
   TextInput,
   View,
 } from 'react-native';
@@ -28,6 +31,8 @@ import { Text } from '@/components/ui/text';
 import { openPlans } from '@/lib/billing/openPlans';
 import { usePaywallStore } from '@/lib/entitlements/paywallStore';
 import { useRecipeEntitlements } from '@/lib/entitlements/useRecipeEntitlements';
+import { useFeatureFlag } from '@/lib/feature-flags/useFeatureFlag';
+import { useFamilyProfiles } from '@/lib/queries/familyProfiles';
 import { useCurrentUser, useEntitlements } from '@/lib/queries/profile';
 import { useRecipeCategories } from '@/lib/queries/recipeCategories';
 import { useFamilyRecipes } from '@/lib/queries/recipes';
@@ -49,6 +54,17 @@ export default function RecipesScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<RecipeCategoryFilter>({ kind: 'all' });
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const allergenTagsEnabled = useFeatureFlag(FEATURE_FLAGS.allergenTags);
+  const profilesQuery = useFamilyProfiles(allergenTagsEnabled ? familyGroupId : undefined);
+  const [safeOnly, setSafeOnly] = useState(false);
+  const safeFilterDisabled = !profilesQuery.isSuccess;
+  // Never filter (or show the toggle on) against profiles we couldn't load.
+  const safeActive = allergenTagsEnabled && safeOnly && !safeFilterDisabled;
+  const profiles = profilesQuery.data;
+  // A failed profile load turns the filter off, so it can't silently come back on a later refetch.
+  useEffect(() => {
+    if (profilesQuery.isError) setSafeOnly(false);
+  }, [profilesQuery.isError]);
 
   const allRecipes = recipesQuery.data ?? [];
   const visibleCategories = categoriesQuery.data ?? EMPTY_RECIPE_CATEGORIES;
@@ -59,6 +75,14 @@ export default function RecipesScreen() {
         visibleCategories
       ),
     [allRecipes, visibleCategories]
+  );
+  // Kept apart from the search filter so keystrokes don't rerun the clash checks.
+  const safeRecipeIds = useMemo(
+    () =>
+      safeActive && profiles
+        ? new Set(allRecipes.filter((recipe) => isRecipeSafeForEveryone(recipe, profiles)).map((recipe) => recipe.id))
+        : null,
+    [allRecipes, safeActive, profiles]
   );
   const filteredRecipes = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -73,13 +97,17 @@ export default function RecipesScreen() {
         return false;
       }
 
+      if (safeRecipeIds && !safeRecipeIds.has(recipe.id)) {
+        return false;
+      }
+
       if (!query) {
         return true;
       }
 
       return recipe.name.toLowerCase().includes(query);
     });
-  }, [allRecipes, categoryFilter, searchQuery]);
+  }, [allRecipes, categoryFilter, searchQuery, safeRecipeIds]);
   const selectedCategoryName =
     categoryFilter.kind === 'category'
       ? (visibleCategories.find((category) => category.id === categoryFilter.categoryId)?.name ??
@@ -117,6 +145,7 @@ export default function RecipesScreen() {
         recipesQuery.refetch(),
         categoriesQuery.refetch(),
         entitlementsQuery.refetch(),
+        allergenTagsEnabled && familyGroupId ? profilesQuery.refetch() : null,
       ]);
     } finally {
       setIsRefreshing(false);
@@ -261,6 +290,38 @@ export default function RecipesScreen() {
                   {t('recipes.categories.manage')}
                 </Text>
               </Pressable>
+              {allergenTagsEnabled ? (
+                <Pressable
+                  accessibilityRole="switch"
+                  accessibilityLabel={t('recipeDietary.safeFilter')}
+                  accessibilityHint={t('recipeDietary.safeFilterHint')}
+                  accessibilityState={{ checked: safeActive, disabled: safeFilterDisabled }}
+                  disabled={safeFilterDisabled}
+                  onPress={() => setSafeOnly(!safeActive)}
+                  // The whole row is the 44 dp touch target; the native switch alone is ~27 dp tall.
+                  className={`mb-3 min-h-[44px] flex-row items-center gap-3 ${safeFilterDisabled ? 'opacity-60' : ''}`}
+                  testID="recipes-safe-filter"
+                >
+                  <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
+                    <Switch
+                      value={safeActive}
+                      disabled={safeFilterDisabled}
+                      trackColor={{ false: 'rgba(241, 245, 249, 0.2)', true: '#6366F1' }}
+                      thumbColor="#F1F5F9"
+                    />
+                  </View>
+                  <View className="min-w-0 flex-1">
+                    <Text className="text-sm font-medium text-ice">
+                      {t('recipeDietary.safeFilter')}
+                    </Text>
+                    <Text className="text-xs text-ice/60">
+                      {profilesQuery.isError
+                        ? t('recipeDietary.profilesFailed')
+                        : t('recipeDietary.safeFilterHint')}
+                    </Text>
+                  </View>
+                </Pressable>
+              ) : null}
               <RecipeCategoryTabs
                 categories={visibleCategories}
                 selected={categoryFilter}
@@ -303,6 +364,12 @@ export default function RecipesScreen() {
             <Box className="items-center py-12">
               <Text className="text-center text-lg font-medium text-ice">
                 {t('recipes.categories.emptyUncategorized')}
+              </Text>
+            </Box>
+          ) : safeActive && filteredRecipes.length === 0 && !searchQuery.trim() ? (
+            <Box className="items-center py-12" testID="recipes-safe-empty">
+              <Text className="text-center text-lg font-medium text-ice">
+                {t('recipeDietary.safeFilterEmpty')}
               </Text>
             </Box>
           ) : filteredRecipes.length === 0 ? (

@@ -6,6 +6,7 @@ interface MockApiOptions {
   failResetMealSlots?: boolean;
   recipes?: Array<Record<string, any>>;
   recipeCategories?: Array<Record<string, any>>;
+  familyProfiles?: Array<Record<string, any>>;
 }
 
 interface LoginViaUiOptions {

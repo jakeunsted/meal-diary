@@ -86,12 +86,16 @@ export {
   findClashes,
   isAgeBand,
   isDiet,
+  isRecipeSafeForEveryone,
   isUkAllergen,
+  mergeSuggestedAllergens,
+  recipeTagsSavedProperties,
   resolveEaters,
   scaleQuantity,
   servingsNeeded,
   suggestAllergens,
   validateFamilyProfileInput,
+  validateRecipeDietaryInput,
 } from './dietary/index.ts';
 
 export type {
@@ -107,6 +111,7 @@ export type {
   FamilyProfileValidationOptions,
   FamilyProfileValidationResult,
   FamilyProfileValues,
+  RecipeDietaryFieldError,
   UkAllergen,
 } from './dietary/index.ts';
 

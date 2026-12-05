@@ -44,11 +44,14 @@ describe('exportUserData', () => {
       { toJSON: () => ({ id: 11, family_group_id: 7, name: 'Batch cook', is_default: false, default_key: null }) },
       { toJSON: () => ({ id: 3, family_group_id: 7, name: 'Dinner', is_default: true, default_key: 'dinner' }) },
     ] as never);
-    vi.spyOn(Recipe, 'findAll').mockResolvedValue([
+    const recipeFindAll = vi.spyOn(Recipe, 'findAll').mockResolvedValue([
       {
         toJSON: () => ({
           id: 1,
           name: 'Soup',
+          allergens: ['milk'],
+          diets: ['vegetarian'],
+          dietary_reviewed_at: '2026-12-05T10:00:00.000Z',
           categories: [
             { id: 9, name: 'Slow cooker', is_default: false, default_key: null },
             { id: 3, name: 'Dinner', is_default: true, default_key: 'dinner' },
@@ -92,6 +95,13 @@ describe('exportUserData', () => {
       { id: 9, family_group_id: 7, name: 'Slow cooker', is_default: false, default_key: null },
     ]);
     expect(result.recipes).toHaveLength(1);
+    // Whole rows are exported, so the allergen and diet columns come along with no attribute list.
+    expect(recipeFindAll.mock.calls[0][0]).not.toHaveProperty('attributes');
+    expect(result.recipes[0]).toMatchObject({
+      allergens: ['milk'],
+      diets: ['vegetarian'],
+      dietary_reviewed_at: '2026-12-05T10:00:00.000Z',
+    });
     expect(result.recipes[0].categories).toEqual([
       { id: 3, name: 'Dinner', is_default: true, default_key: 'dinner' },
       { id: 9, name: 'Slow cooker', is_default: false, default_key: null },

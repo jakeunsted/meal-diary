@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { suggestAllergens } from '../suggestAllergens.ts';
+import { mergeSuggestedAllergens, suggestAllergens } from '../suggestAllergens.ts';
 
 describe('suggestAllergens', () => {
   it('suggests peanuts only for peanut butter (no milk)', () => {
@@ -55,5 +55,27 @@ describe('suggestAllergens', () => {
 
   it('returns [] for empty input', () => {
     expect(suggestAllergens([])).toEqual([]);
+  });
+});
+
+describe('mergeSuggestedAllergens', () => {
+  it('keeps manual ticks and adds new suggestions', () => {
+    expect(mergeSuggestedAllergens(['sesame'], ['milk'], [])).toEqual(['milk', 'sesame']);
+  });
+
+  it('never re-adds a dismissed suggestion', () => {
+    expect(mergeSuggestedAllergens([], ['milk', 'peanuts'], ['milk'])).toEqual(['peanuts']);
+  });
+
+  it('keeps a manual tick even when it was dismissed as a suggestion', () => {
+    expect(mergeSuggestedAllergens(['milk'], ['milk'], ['milk'])).toEqual(['milk']);
+  });
+
+  it('returns UK order without duplicates', () => {
+    expect(mergeSuggestedAllergens(['peanuts', 'celery'], ['peanuts', 'eggs'], [])).toEqual([
+      'celery',
+      'eggs',
+      'peanuts',
+    ]);
   });
 });

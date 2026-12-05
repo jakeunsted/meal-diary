@@ -1,4 +1,4 @@
-import type { RecipeCategoryStarterKey } from '@meal-diary/shared';
+import type { Diet, RecipeCategoryStarterKey, UkAllergen } from '@meal-diary/shared';
 
 export interface RecipeIngredient {
   id?: number;
@@ -34,6 +34,10 @@ export interface Recipe {
   portions?: number | null;
   ingredients?: RecipeIngredient[];
   categories?: RecipeCategoryOnRecipe[];
+  /** Optional so cached recipes from before tags count as unreviewed with no tags. */
+  allergens?: UkAllergen[];
+  diets?: Diet[];
+  dietary_reviewed_at?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -45,6 +49,9 @@ export interface CreateRecipePayload {
   portions?: number;
   ingredients?: RecipeIngredient[];
   category_ids?: number[];
+  /** Sending either (even []) marks the recipe reviewed. Omit both when the flag is off. */
+  allergens?: UkAllergen[];
+  diets?: Diet[];
 }
 
 export interface ImportRecipeFromUrlPayload {
@@ -58,4 +65,7 @@ export interface UpdateRecipePayload {
   portions?: number;
   ingredients?: RecipeIngredient[];
   category_ids?: number[];
+  /** Sending either (even []) marks the recipe reviewed. Omit both when the flag is off. */
+  allergens?: UkAllergen[];
+  diets?: Diet[];
 }

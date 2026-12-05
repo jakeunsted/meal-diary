@@ -1,5 +1,6 @@
 import { DataTypes, Model } from 'sequelize';
 import type { Optional } from 'sequelize';
+import type { Diet, UkAllergen } from '@meal-diary/shared';
 import sequelize from './index.ts';
 
 export interface RecipeAttributes {
@@ -12,11 +13,15 @@ export interface RecipeAttributes {
   description?: string;
   instructions?: string;
   portions?: number;
+  allergens: UkAllergen[];
+  diets: Diet[];
+  // Null until someone saves the tags (even as []), so "no tags" and "not checked" differ
+  dietary_reviewed_at: Date | null;
   created_at?: Date;
   updated_at?: Date;
 }
 
-interface RecipeCreationAttributes extends Optional<RecipeAttributes, 'id' | 'description' | 'instructions' | 'portions' | 'created_at' | 'updated_at'> {}
+interface RecipeCreationAttributes extends Optional<RecipeAttributes, 'id' | 'description' | 'instructions' | 'portions' | 'allergens' | 'diets' | 'dietary_reviewed_at' | 'created_at' | 'updated_at'> {}
 
 class Recipe extends Model<RecipeAttributes, RecipeCreationAttributes> {}
 
@@ -49,6 +54,21 @@ Recipe.init(
     },
     portions: {
       type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    allergens: {
+      type: DataTypes.JSONB,
+      allowNull: false,
+      defaultValue: [],
+    },
+    diets: {
+      type: DataTypes.JSONB,
+      allowNull: false,
+      defaultValue: [],
+    },
+    // Leave out defaultValue: null, it can make sync({ alter: true }) emit invalid SQL
+    dietary_reviewed_at: {
+      type: DataTypes.DATE,
       allowNull: true,
     },
     created_at: {

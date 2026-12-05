@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { findClashes } from '../findClashes.ts';
+import { findClashes, isRecipeSafeForEveryone } from '../findClashes.ts';
 import { resolveEaters } from '../servings.ts';
 import type { DietaryEater } from '../types.ts';
 
@@ -72,5 +72,31 @@ describe('findClashes', () => {
       eater({ id: 2, allergens: ['milk'] }),
     ]);
     expect(clashes.map((clash) => clash.eaterId)).toEqual([2]);
+  });
+});
+
+describe('isRecipeSafeForEveryone', () => {
+  const reviewed = '2026-12-05T10:00:00.000Z';
+
+  it('is false when the recipe is unreviewed', () => {
+    expect(isRecipeSafeForEveryone({ dietary_reviewed_at: null }, [])).toBe(false);
+    expect(isRecipeSafeForEveryone({}, [eater()])).toBe(false);
+  });
+
+  it('is false on an allergen, diet or dislike clash', () => {
+    const recipe = {
+      dietary_reviewed_at: reviewed,
+      allergens: ['milk'],
+      ingredients: [{ name: 'Chestnut mushrooms' }],
+    };
+    expect(isRecipeSafeForEveryone(recipe, [eater({ allergens: ['milk'] })])).toBe(false);
+    expect(isRecipeSafeForEveryone(recipe, [eater({ diets: ['vegetarian'] })])).toBe(false);
+    expect(isRecipeSafeForEveryone(recipe, [eater({ dislikes: ['mushroom'] })])).toBe(false);
+  });
+
+  it('is true when reviewed with no clash or no eaters', () => {
+    const recipe = { dietary_reviewed_at: new Date(reviewed), allergens: ['milk'], diets: ['vegan'] };
+    expect(isRecipeSafeForEveryone(recipe, [eater({ allergens: ['peanuts'], diets: ['vegetarian'] })])).toBe(true);
+    expect(isRecipeSafeForEveryone(recipe, [])).toBe(true);
   });
 });

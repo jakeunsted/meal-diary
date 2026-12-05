@@ -17,9 +17,9 @@ export {
 } from './constants.ts';
 export type { AgeBand, Diet, UkAllergen } from './constants.ts';
 
-export { findClashes } from './findClashes.ts';
+export { findClashes, isRecipeSafeForEveryone } from './findClashes.ts';
 export { resolveEaters, scaleQuantity, servingsNeeded } from './servings.ts';
-export { suggestAllergens } from './suggestAllergens.ts';
+export { mergeSuggestedAllergens, recipeTagsSavedProperties, suggestAllergens } from './suggestAllergens.ts';
 
 export type { DietaryEater, DietaryRecipe, EaterClash, FamilyProfile } from './types.ts';
 
@@ -32,3 +32,8 @@ export type {
   FamilyProfileValidationResult,
   FamilyProfileValues,
 } from './validateFamilyProfile.ts';
+
+export { validateRecipeDietaryInput } from './validateRecipeDietary.ts';
+export type {
+  RecipeDietaryFieldError,
+} from './validateRecipeDietary.ts';

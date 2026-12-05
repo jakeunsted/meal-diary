@@ -5,7 +5,9 @@ import {
   overlayRecipe,
   replaceById,
   toRecipeSyncValue,
+  type Diet,
   type RecipeSyncValue,
+  type UkAllergen,
 } from '@meal-diary/shared';
 import { useUserStore } from './user';
 import { useApi } from '~/composables/useApi';
@@ -293,6 +295,8 @@ export const useRecipeStore = defineStore('recipe', {
       portions?: number;
       ingredients?: RecipeIngredient[];
       category_ids?: number[];
+      allergens?: UkAllergen[];
+      diets?: Diet[];
     }) {
       const userStore = useUserStore();
       if (!userStore.user?.family_group_id) return;
@@ -351,6 +355,8 @@ export const useRecipeStore = defineStore('recipe', {
       portions?: number;
       ingredients?: RecipeIngredient[];
       category_ids?: number[];
+      allergens?: UkAllergen[];
+      diets?: Diet[];
     }, baseline?: RecipeSyncValue | null) {
       const current = this.currentRecipe?.id === id
         ? this.currentRecipe
@@ -358,6 +364,9 @@ export const useRecipeStore = defineStore('recipe', {
       const yours = toRecipeSyncValue({
         ...current,
         ...recipeData,
+        // Tags go in only when the form sent them, so an edit with the flag off never touches them
+        allergens: recipeData.allergens,
+        diets: recipeData.diets,
         category_ids: recipeData.category_ids ?? current?.categories?.map((category) => category.id),
       });
       const startingBaseline = baseline ?? (current ? toRecipeSyncValue(current) : yours);
@@ -575,7 +584,7 @@ export const useRecipeStore = defineStore('recipe', {
       } else {
         const base = this.recipes.find((recipe) => recipe.id === conflict.recipeId) ?? this.currentRecipe;
         if (base && base.id === conflict.recipeId) {
-          const shown = overlayRecipe(base, conflict.theirs);
+          const shown = overlayRecipe(base, conflict.theirs, false);
           this.recipes = replaceById(this.recipes, shown);
           this.currentRecipe = shown;
         }

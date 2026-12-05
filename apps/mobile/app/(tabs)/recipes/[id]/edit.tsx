@@ -1,5 +1,5 @@
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { toRecipeSyncValue, type RecipeSyncValue } from '@meal-diary/shared';
+import { FEATURE_FLAGS, recipeTagsSavedProperties, toRecipeSyncValue, type RecipeSyncValue } from '@meal-diary/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -20,6 +20,7 @@ import { Text } from '@/components/ui/text';
 import { captureEvent } from '@/lib/analytics/posthog';
 import { getEntitlementFeatureFromError } from '@/lib/entitlements/entitlementErrors';
 import { usePaywallStore } from '@/lib/entitlements/paywallStore';
+import { useFeatureFlag } from '@/lib/feature-flags/useFeatureFlag';
 import { useCurrentUser } from '@/lib/queries/profile';
 import { useRecipe } from '@/lib/queries/recipes';
 import { saveRecipeEdit } from '@/lib/recipe/recipeSync';
@@ -37,6 +38,8 @@ export default function EditRecipeScreen() {
   const recipeQuery = useRecipe(parsedRecipeId);
   const queryClient = useQueryClient();
   const openPaywall = usePaywallStore((state) => state.openPaywall);
+  const allergenTagsEnabled = useFeatureFlag(FEATURE_FLAGS.allergenTags);
+  const suggestDietary = !recipeQuery.data?.dietary_reviewed_at;
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [formDirty, setFormDirty] = useState(false);
@@ -70,6 +73,12 @@ export default function EditRecipeScreen() {
         current: recipeQuery.data ?? null,
       });
       captureEvent('recipe_edited');
+      if (allergenTagsEnabled && formData.allergens) {
+        captureEvent(
+          'recipe_tags_saved',
+          recipeTagsSavedProperties(formData, suggestDietary, 'edit')
+        );
+      }
       router.back();
     } catch (error) {
       const entitlementFeature = getEntitlementFeatureFromError(error);
@@ -141,6 +150,8 @@ export default function EditRecipeScreen() {
               <RecipeForm
                 initialData={recipeQuery.data}
                 submitLabel={t('recipeForm.saveChanges')}
+                showDietary={allergenTagsEnabled}
+                suggestDietary={suggestDietary}
                 isLoading={isSaving}
                 onDirty={() => setFormDirty(true)}
                 onSubmit={handleUpdate}
