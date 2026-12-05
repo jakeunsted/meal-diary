@@ -1,5 +1,6 @@
 import {
   normalizeMealDiaryDish,
+  normalizeMealDiaryEaterIds,
   type MealDiarySlotValue,
 } from '@meal-diary/shared';
 import type { DailyMeal, MealDiaryPendingSlot } from '~/types/MealDiary';
@@ -13,10 +14,12 @@ const isLegacyKey = (value: string | null | undefined): value is LegacyKey =>
 
 export const slotValue = (
   dish: string | null | undefined,
-  recipeId: number | null | undefined
+  recipeId: number | null | undefined,
+  eaterIds?: readonly number[] | null
 ): MealDiarySlotValue => ({
   dish: normalizeMealDiaryDish(dish),
   recipe_id: recipeId ?? null,
+  ...(eaterIds !== undefined ? { eater_ids: normalizeMealDiaryEaterIds(eaterIds) } : {}),
 });
 
 export const isMealDiaryPendingSlot = (value: unknown): value is MealDiaryPendingSlot => {
@@ -39,9 +42,10 @@ export const normalizePendingSlot = (slot: MealDiaryPendingSlot): MealDiaryPendi
   week_start_date: slot.week_start_date,
   day_of_week: slot.day_of_week,
   meal_slot_id: slot.meal_slot_id,
-  baseline: slotValue(slot.baseline?.dish, slot.baseline?.recipe_id),
+  baseline: slotValue(slot.baseline?.dish, slot.baseline?.recipe_id, slot.baseline?.eater_ids),
   dish: normalizeMealDiaryDish(slot.dish),
   recipe_id: slot.recipe_id ?? null,
+  ...(slot.eater_ids !== undefined ? { eater_ids: normalizeMealDiaryEaterIds(slot.eater_ids) } : {}),
 });
 
 /** Copy legacy breakfast/lunch/dinner columns from slot rows that carry a legacy key. */
@@ -71,6 +75,12 @@ export const writeSlotValue = (
   }
   slot.dish = value.dish;
   slot.recipe_id = value.recipe_id;
+  if (value.eater_ids !== undefined) {
+    slot.eater_ids = value.eater_ids;
+  }
+  if (value.dish == null && value.recipe_id == null) {
+    slot.eater_ids = null;
+  }
   if (isLegacyKey(slot.legacy_key)) {
     day[slot.legacy_key] = value.dish;
     day[`${slot.legacy_key}_recipe_id`] = value.recipe_id;
@@ -84,7 +94,7 @@ export const readSlotValue = (
 ): MealDiarySlotValue => {
   const slot = day?.slots?.find((entry) => entry.meal_slot_id === mealSlotId);
   if (slot) {
-    return slotValue(slot.dish, slot.recipe_id);
+    return slotValue(slot.dish, slot.recipe_id, slot.eater_ids ?? null);
   }
   if (isLegacyKey(legacyType) && day) {
     return slotValue(day[legacyType], day[`${legacyType}_recipe_id`]);

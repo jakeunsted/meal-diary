@@ -4,6 +4,7 @@ import type { MealDiaryResolveSlot, MealDiarySyncSlot } from '@meal-diary/shared
 import {
   DailyMeal,
   DailyMealEntry,
+  FamilyMember,
   MealDiary,
   Recipe,
 } from '../../db/models/associations.ts';
@@ -54,6 +55,7 @@ interface ServerEntry {
   meal_slot_id: number;
   dish: string | null;
   recipe_id: number | null;
+  eater_ids?: number[] | null;
 }
 
 let serverEntries: ServerEntry[] = [];
@@ -134,12 +136,18 @@ beforeEach(() => {
         meal_slot_id: entry.meal_slot_id,
         dish: entry.dish,
         recipe_id: entry.recipe_id,
+        eater_ids: entry.eater_ids ?? null,
       },
     }))
   ) as never);
 
   vi.spyOn(Recipe, 'findAll').mockResolvedValue([
     { dataValues: { id: 4 } },
+  ] as never);
+  vi.spyOn(FamilyMember, 'findAll').mockResolvedValue([
+    { dataValues: { id: 12 } },
+    { dataValues: { id: 15 } },
+    { dataValues: { id: 18 } },
   ] as never);
 });
 
@@ -223,7 +231,7 @@ describe('syncMealDiarySlots', () => {
         meal_slot_id: 10,
         status: 'conflict',
         yours: { dish: 'Stew', recipe_id: 4 },
-        theirs: { dish: 'Soup', recipe_id: null },
+        theirs: { dish: 'Soup', recipe_id: null, eater_ids: null },
         baseline: { dish: 'Salad', recipe_id: null },
       },
     ]);
@@ -260,7 +268,7 @@ describe('syncMealDiarySlots', () => {
         meal_slot_id: 10,
         status: 'conflict',
         yours: { dish: 'Stew', recipe_id: null },
-        theirs: { dish: 'Soup', recipe_id: null },
+        theirs: { dish: 'Soup', recipe_id: null, eater_ids: null },
         baseline: { dish: 'Salad', recipe_id: null },
       },
       { day_of_week: 1, meal_slot_id: 11, status: 'applied' },
@@ -404,12 +412,272 @@ describe('resolveMealDiarySync', () => {
         meal_slot_id: 10,
         status: 'conflict',
         yours: { dish: 'Stew', recipe_id: 4 },
-        theirs: { dish: 'Curry', recipe_id: null },
+        theirs: { dish: 'Curry', recipe_id: null, eater_ids: null },
         baseline: { dish: 'Soup', recipe_id: null },
       },
     ]);
     expect(result.appliedDays).toEqual([]);
     expect(applySlotDishUpdates).not.toHaveBeenCalled();
+  });
+});
+
+describe('meal diary sync eater_ids', () => {
+  it('applies an eaters-only edit and writes eater_ids', async () => {
+    serverEntries = [{ meal_slot_id: 10, dish: 'Lasagne', recipe_id: 4, eater_ids: null }];
+
+    const result = await syncInput([
+      {
+        day_of_week: 1,
+        meal_slot_id: 10,
+        baseline: { dish: 'Lasagne', recipe_id: 4, eater_ids: null },
+        dish: 'Lasagne',
+        recipe_id: 4,
+        eater_ids: [15, 12],
+      },
+    ]);
+
+    expect(result.results).toEqual([
+      { day_of_week: 1, meal_slot_id: 10, status: 'applied' },
+    ]);
+    expect(applySlotDishUpdates).toHaveBeenCalledWith(
+      1,
+      501,
+      [{ meal_slot_id: 10, dish: 'Lasagne', recipe_id: 4, eater_ids: [12, 15] }],
+      expect.anything()
+    );
+    expect(FamilyMember.findAll).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { family_group_id: 1 }, attributes: ['id'] })
+    );
+  });
+
+  it('drops unknown ids, and all-unknown becomes null', async () => {
+    serverEntries = [
+      { meal_slot_id: 10, dish: 'Lasagne', recipe_id: null, eater_ids: null },
+      { meal_slot_id: 11, dish: 'Fruit', recipe_id: null, eater_ids: [12] },
+    ];
+
+    await syncInput([
+      {
+        day_of_week: 1,
+        meal_slot_id: 10,
+        baseline: { dish: 'Lasagne', recipe_id: null, eater_ids: null },
+        dish: 'Lasagne',
+        recipe_id: null,
+        eater_ids: [12, 99],
+      },
+      {
+        day_of_week: 1,
+        meal_slot_id: 11,
+        baseline: { dish: 'Fruit', recipe_id: null, eater_ids: [12] },
+        dish: 'Fruit',
+        recipe_id: null,
+        eater_ids: [98, 99],
+      },
+    ]);
+
+    expect(vi.mocked(applySlotDishUpdates).mock.calls.map((call) => call[2])).toEqual([
+      [{ meal_slot_id: 10, dish: 'Lasagne', recipe_id: null, eater_ids: [12] }],
+      [{ meal_slot_id: 11, dish: 'Fruit', recipe_id: null, eater_ids: null }],
+    ]);
+  });
+
+  it('does not load profiles when no slot sends a list', async () => {
+    serverEntries = [{ meal_slot_id: 10, dish: 'Soup', recipe_id: null, eater_ids: [12] }];
+
+    await syncInput([
+      {
+        day_of_week: 1,
+        meal_slot_id: 10,
+        baseline: { dish: 'Soup', recipe_id: null, eater_ids: [12] },
+        dish: 'Soup',
+        recipe_id: null,
+        eater_ids: null,
+      },
+    ]);
+
+    expect(FamilyMember.findAll).not.toHaveBeenCalled();
+    expect(applySlotDishUpdates).toHaveBeenCalledWith(
+      1,
+      501,
+      [{ meal_slot_id: 10, dish: 'Soup', recipe_id: null, eater_ids: null }],
+      expect.anything()
+    );
+  });
+
+  it('applies an older-client edit without eater_ids and leaves them alone', async () => {
+    serverEntries = [{ meal_slot_id: 10, dish: 'Soup', recipe_id: null, eater_ids: [12] }];
+
+    const result = await syncInput([
+      {
+        day_of_week: 1,
+        meal_slot_id: 10,
+        baseline: { dish: 'Soup', recipe_id: null },
+        dish: 'Stew',
+        recipe_id: null,
+      },
+    ]);
+
+    expect(result.results).toEqual([
+      { day_of_week: 1, meal_slot_id: 10, status: 'applied' },
+    ]);
+    const update = vi.mocked(applySlotDishUpdates).mock.calls[0][2][0];
+    expect(update).toEqual({ meal_slot_id: 10, dish: 'Stew', recipe_id: null });
+    expect(update.eater_ids).toBeUndefined();
+  });
+
+  it('still applies a dish edit with a dish-only baseline after a concurrent eater change', async () => {
+    serverEntries = [{ meal_slot_id: 10, dish: 'Soup', recipe_id: null, eater_ids: [15] }];
+
+    const result = await syncInput([
+      {
+        day_of_week: 1,
+        meal_slot_id: 10,
+        baseline: { dish: 'Soup', recipe_id: null },
+        dish: 'Stew',
+        recipe_id: null,
+      },
+    ]);
+
+    expect(result.results).toEqual([
+      { day_of_week: 1, meal_slot_id: 10, status: 'applied' },
+    ]);
+  });
+
+  it('conflicts when eaters changed since an eater baseline', async () => {
+    serverEntries = [{ meal_slot_id: 10, dish: 'Soup', recipe_id: null, eater_ids: [15] }];
+
+    const result = await syncInput([
+      {
+        day_of_week: 1,
+        meal_slot_id: 10,
+        baseline: { dish: 'Soup', recipe_id: null, eater_ids: null },
+        dish: 'Soup',
+        recipe_id: null,
+        eater_ids: [12],
+      },
+    ]);
+
+    expect(result.results).toEqual([
+      {
+        day_of_week: 1,
+        meal_slot_id: 10,
+        status: 'conflict',
+        yours: { dish: 'Soup', recipe_id: null, eater_ids: [12] },
+        theirs: { dish: 'Soup', recipe_id: null, eater_ids: [15] },
+        baseline: { dish: 'Soup', recipe_id: null, eater_ids: null },
+      },
+    ]);
+    expect(applySlotDishUpdates).not.toHaveBeenCalled();
+  });
+
+  it('omits eater_ids from yours and baseline in a conflict when not sent', async () => {
+    serverEntries = [{ meal_slot_id: 10, dish: 'Curry', recipe_id: null, eater_ids: [15] }];
+
+    const result = await syncInput([
+      {
+        day_of_week: 1,
+        meal_slot_id: 10,
+        baseline: { dish: 'Soup', recipe_id: null },
+        dish: 'Stew',
+        recipe_id: null,
+      },
+    ]);
+
+    const conflict = result.results[0];
+    expect(conflict.theirs).toEqual({ dish: 'Curry', recipe_id: null, eater_ids: [15] });
+    expect(conflict.yours).not.toHaveProperty('eater_ids');
+    expect(conflict.baseline).not.toHaveProperty('eater_ids');
+  });
+
+  it('stores eater_ids null when dish and recipe are cleared', async () => {
+    serverEntries = [{ meal_slot_id: 10, dish: 'Soup', recipe_id: null, eater_ids: [12] }];
+
+    await syncInput([
+      {
+        day_of_week: 1,
+        meal_slot_id: 10,
+        baseline: { dish: 'Soup', recipe_id: null, eater_ids: [12] },
+        dish: null,
+        recipe_id: null,
+        eater_ids: [12],
+      },
+    ]);
+
+    expect(applySlotDishUpdates).toHaveBeenCalledWith(
+      1,
+      501,
+      [{ meal_slot_id: 10, dish: null, recipe_id: null, eater_ids: null }],
+      expect.anything()
+    );
+  });
+
+  it('applies resolve keep_mine with eater_ids', async () => {
+    serverEntries = [{ meal_slot_id: 10, dish: 'Soup', recipe_id: null, eater_ids: [15] }];
+
+    const result = await resolveMealDiarySync({
+      familyGroupId: 1,
+      userId: 7,
+      weekStartDate: weekStart,
+      keepMine: [
+        {
+          day_of_week: 1,
+          meal_slot_id: 10,
+          dish: 'Soup',
+          recipe_id: null,
+          eater_ids: [12, 18],
+          expected: { dish: 'Soup', recipe_id: null, eater_ids: [15] },
+          baseline: { dish: 'Soup', recipe_id: null, eater_ids: null },
+        },
+      ],
+    });
+
+    expect(result.results).toEqual([
+      { day_of_week: 1, meal_slot_id: 10, status: 'applied' },
+    ]);
+    expect(applySlotDishUpdates).toHaveBeenCalledWith(
+      1,
+      501,
+      [{ meal_slot_id: 10, dish: 'Soup', recipe_id: null, eater_ids: [12, 18] }],
+      expect.anything()
+    );
+  });
+
+  it('throws a validation error for malformed eater_ids', () => {
+    const slot = (eater_ids: unknown, baselineEaters?: unknown) => ({
+      day_of_week: 1,
+      meal_slot_id: 10,
+      baseline: { dish: null, recipe_id: null, ...(baselineEaters === undefined ? {} : { eater_ids: baselineEaters }) },
+      dish: 'Stew',
+      recipe_id: null,
+      eater_ids,
+    });
+    const message = 'eater_ids must be null or an array of up to 12 profile ids';
+
+    for (const bad of ['all', 3, [], [0], [1.5], ['3'], Array.from({ length: 13 }, (_, i) => i + 1)]) {
+      expect(() => parseMealDiarySyncSlots([slot(bad)])).toThrow(MealDiarySyncValidationError);
+      expect(() => parseMealDiarySyncSlots([slot(bad)])).toThrow(message);
+    }
+    expect(() => parseMealDiarySyncSlots([slot(undefined, 'x')])).toThrow(message);
+    expect(() =>
+      parseMealDiaryResolveSlots([
+        { ...slot([1]), expected: { dish: null, recipe_id: null, eater_ids: {} } },
+      ])
+    ).toThrow(message);
+  });
+
+  it('parses eater_ids: absent stays absent, null stays null, lists are normalized', () => {
+    const [absent, none, list] = parseMealDiarySyncSlots([
+      { day_of_week: 1, meal_slot_id: 10, baseline: { dish: null, recipe_id: null }, dish: 'A', recipe_id: null },
+      { day_of_week: 1, meal_slot_id: 11, baseline: { dish: null, recipe_id: null, eater_ids: null }, dish: 'B', recipe_id: null, eater_ids: null },
+      { day_of_week: 1, meal_slot_id: 12, baseline: { dish: null, recipe_id: null, eater_ids: [3] }, dish: 'C', recipe_id: null, eater_ids: [5, 2, 5] },
+    ]);
+
+    expect(absent).not.toHaveProperty('eater_ids');
+    expect(absent.baseline).not.toHaveProperty('eater_ids');
+    expect(none.eater_ids).toBeNull();
+    expect(none.baseline.eater_ids).toBeNull();
+    expect(list.eater_ids).toEqual([2, 5]);
+    expect(list.baseline.eater_ids).toEqual([3]);
   });
 });
 

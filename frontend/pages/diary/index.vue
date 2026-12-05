@@ -118,7 +118,10 @@
           :slots="dayMeal.slots || []"
           :isPastDay="isDayInPast(dayMeal.week_start_date, dayMeal.day_of_week)"
           :readOnly="isWeekReadOnly"
+          :profiles="eaterProfiles"
+          :recipe-portions="recipePortions"
           @setMeal="(payload) => handleSetMeal(payload, dayMeal.day_of_week)"
+          @setEaters="(payload) => handleSetEaters(payload, dayMeal.day_of_week)"
         />
       </div>
     </div>
@@ -184,10 +187,16 @@ import { useMealDiaryWeek } from '~/composables/useMealDiaryWeek';
 import { useToast } from '~/composables/useToast';
 import { useApi } from '~/composables/useApi';
 import { useUserStore } from '~/stores/user';
+import { useFamilyStore } from '~/stores/family';
+import { useRecipeStore } from '~/stores/recipe';
+import { FEATURE_FLAGS, resolveEaters } from '@meal-diary/shared';
 
 const { pullToRefreshEnabled } = usePullToRefreshEnabled();
 const mealDiaryStore = useMealDiaryStore();
 const userStore = useUserStore();
+const familyStore = useFamilyStore();
+const recipeStore = useRecipeStore();
+const { enabled: whosInEnabled } = useFeatureFlag(FEATURE_FLAGS.whosIn);
 const { api } = useApi();
 const { showSuccess } = useToast();
 const { track } = useAnalytics();
@@ -291,6 +300,38 @@ const reviewRows = computed(() => {
 });
 
 const canSelectWeek = (weekStart) => canNavigateToWeek(weekStart);
+
+watch(
+  [whosInEnabled, () => userStore.user?.family_group_id],
+  ([enabled, familyGroupId]) => {
+    if (!enabled || !familyGroupId) return;
+    void familyStore.fetchProfiles();
+    if (!recipeStore.recipes.length) {
+      recipeStore.fetchRecipes().catch((error) => console.error('Failed to load recipes:', error));
+    }
+  },
+  { immediate: true }
+);
+
+const eaterProfiles = computed(() =>
+  whosInEnabled.value && familyStore.profilesLoaded ? familyStore.profiles : []
+);
+
+const recipePortions = computed(() =>
+  Object.fromEntries(recipeStore.recipes.map((recipe) => [recipe.id, recipe.portions ?? null]))
+);
+
+const handleSetEaters = ({ mealSlotId, eaterIds }, dayOfWeek) => {
+  if (isWeekReadOnly.value) {
+    openPaywall('edit_past_weeks');
+    return;
+  }
+  void mealDiaryStore.setSlotEaters(dayOfWeek, mealSlotId, eaterIds);
+  track('diary_eaters_set', {
+    eater_count: resolveEaters(eaterIds, eaterProfiles.value).length,
+    is_everyone: eaterIds === null,
+  });
+};
 
 const handleSetMeal = (payload, dayOfWeek) => {
   if (isWeekReadOnly.value) {

@@ -97,6 +97,17 @@ const resources = {
         emptyDish: 'Empty',
         close: 'Close',
       },
+      whosIn: {
+        everyone: 'Everyone',
+        groupLabel: "Who's eating {{slot}}",
+        eaterLabel: '{{name}}, eating {{slot}}',
+        lastEater: 'At least one person needs to be eating',
+        serves: 'Serves {{serves}}',
+        servesWithRecipe: 'Serves {{serves}} · recipe makes {{portions}}',
+        recipeScaled: 'Shopping list amounts are scaled for {{serves}} servings.',
+        recipeNoPortions: 'Add portions to this recipe to scale the shopping list.',
+        conflictValue: '{{dish}} · {{eaters}}',
+      },
       recipeSync: {
         pending: 'Recipe changes are saved on this device until they sync.',
         syncFailed: 'Recipe changes could not be synced.',

@@ -97,8 +97,24 @@ const toBody = (input: unknown): Record<string, unknown> =>
 const sameKeys = (left: readonly string[], right: readonly string[]): boolean =>
   left.length === right.length && left.every((key) => right.includes(key));
 
-const findGroupProfile = (familyGroupId: number, profileId: number) =>
-  FamilyMember.findOne({ where: { id: profileId, family_group_id: familyGroupId } });
+const findGroupProfile = (familyGroupId: number, profileId: number, transaction?: Transaction) =>
+  FamilyMember.findOne({ where: { id: profileId, family_group_id: familyGroupId }, transaction });
+
+/** Strip a profile from every diary entry's eater_ids in its group. An emptied list becomes null (everyone). */
+const removeEaterFromEntries = async (
+  familyGroupId: number,
+  profileId: number,
+  transaction: Transaction
+): Promise<void> => {
+  // ponytail: no GIN index on eater_ids, so ANY() scans the group's entries. Fine at current scale; add a GIN index if this gets slow.
+  await sequelize.query(
+    `UPDATE daily_meal_entries AS e
+     SET eater_ids = NULLIF(array_remove(e.eater_ids, $1::int), '{}')
+     FROM daily_meals d JOIN meal_diaries m ON m.id = d.meal_diary_id
+     WHERE e.daily_meal_id = d.id AND m.family_group_id = $2 AND $1::int = ANY(e.eater_ids)`,
+    { bind: [profileId, familyGroupId], transaction }
+  );
+};
 
 export const listFamilyProfiles = async (familyGroupId: number): Promise<FamilyProfile[]> => {
   const profiles = await FamilyMember.findAll({
@@ -209,18 +225,21 @@ export const updateFamilyProfile = async (
 export const deleteFamilyProfile = async (
   familyGroupId: number,
   profileId: number
-): Promise<void> => {
-  const profile = await findGroupProfile(familyGroupId, profileId);
-  if (!profile) {
-    throw new FamilyProfileNotFoundError();
-  }
-  if (profile.dataValues.user_id != null) {
-    throw new FamilyProfileLinkedError();
-  }
-  await FamilyMember.destroy({
-    where: { id: profileId, family_group_id: familyGroupId, user_id: null },
+): Promise<void> =>
+  sequelize.transaction(async (transaction) => {
+    const profile = await findGroupProfile(familyGroupId, profileId, transaction);
+    if (!profile) {
+      throw new FamilyProfileNotFoundError();
+    }
+    if (profile.dataValues.user_id != null) {
+      throw new FamilyProfileLinkedError();
+    }
+    await removeEaterFromEntries(familyGroupId, profileId, transaction);
+    await FamilyMember.destroy({
+      where: { id: profileId, family_group_id: familyGroupId, user_id: null },
+      transaction,
+    });
   });
-};
 
 /**
  * Make sure a member has their own adult profile in the group. Ignores the
@@ -249,12 +268,22 @@ export const ensureAccountProfile = async (
  * UK GDPR erasure: delete every profile linked to this user. Called when the
  * user leaves or switches group and when their account is deleted. There is
  * deliberately no "unlink" — user_id is only null for profiles added by hand.
+ * Each profile is first stripped from diary eaters in its own group.
  */
 export const deleteUserProfiles = async (
   userId: number,
-  transaction?: Transaction
-): Promise<number> =>
-  FamilyMember.destroy({ where: { user_id: userId }, transaction });
+  transaction: Transaction
+): Promise<number> => {
+  const profiles = await FamilyMember.findAll({
+    where: { user_id: userId },
+    attributes: ['id', 'family_group_id'],
+    transaction,
+  });
+  for (const profile of profiles) {
+    await removeEaterFromEntries(profile.dataValues.family_group_id, profile.dataValues.id, transaction);
+  }
+  return FamilyMember.destroy({ where: { user_id: userId }, transaction });
+};
 
 /**
  * Create the missing account profile for every user already in a group.

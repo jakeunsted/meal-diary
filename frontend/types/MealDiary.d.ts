@@ -8,6 +8,7 @@ export interface MealDiaryPendingSlot {
   baseline: MealDiarySlotValue;
   dish: string | null;
   recipe_id: number | null;
+  eater_ids?: number[] | null;
 }
 
 export interface MealDiarySyncConflict {
@@ -29,6 +30,7 @@ export interface DayMealSlot {
   position: number;
   dish: string | null;
   recipe_id: number | null;
+  eater_ids?: number[] | null;
   legacy_key: 'breakfast' | 'lunch' | 'dinner' | null;
 }
 

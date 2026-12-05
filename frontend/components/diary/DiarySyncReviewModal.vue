@@ -25,10 +25,10 @@
           <span v-if="row.slot_name"> · {{ row.slot_name }}</span>
         </p>
         <p class="mt-1 text-sm" data-testid="diary-sync-yours">
-          {{ $t('diarySync.yours') }}: {{ displayDish(row.yours.dish) }}
+          {{ $t('diarySync.yours') }}: {{ displayValue(row.yours, row.theirs) }}
         </p>
         <p class="text-sm" data-testid="diary-sync-theirs">
-          {{ $t('diarySync.theirs') }}: {{ displayDish(row.theirs.dish) }}
+          {{ $t('diarySync.theirs') }}: {{ displayValue(row.theirs, row.yours) }}
         </p>
         <div class="mt-2 flex flex-wrap gap-2">
           <button
@@ -77,9 +77,15 @@
 </template>
 
 <script setup lang="ts">
-import { normalizeMealDiaryDish } from '@meal-diary/shared';
+import {
+  normalizeMealDiaryDish,
+  normalizeMealDiaryEaterIds,
+  resolveEaters,
+  type MealDiarySlotValue,
+} from '@meal-diary/shared';
 import type { MealDiarySyncConflict } from '~/types/MealDiary';
 import { useDateUtils } from '~/composables/useDateUtils';
+import { useFamilyStore } from '~/stores/family';
 
 const props = defineProps<{
   conflicts: MealDiarySyncConflict[];
@@ -95,6 +101,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const { getDayName } = useDateUtils();
+const familyStore = useFamilyStore();
 
 const sortedRows = computed(() =>
   [...props.conflicts].sort((left, right) => {
@@ -106,6 +113,25 @@ const sortedRows = computed(() =>
 );
 
 const displayDish = (dish: string | null) => normalizeMealDiaryDish(dish) ?? t('diarySync.emptyDish');
+
+const displayEaters = (ids: number[] | null) =>
+  ids === null
+    ? t('whosIn.everyone')
+    : resolveEaters(ids, familyStore.profiles).map((profile) => profile.display_name).join(', ');
+
+/** Dish, plus who is eating when the two sides disagree on eaters. */
+const displayValue = (value: MealDiarySlotValue, other: MealDiarySlotValue) => {
+  const dish = displayDish(value.dish);
+  if (!familyStore.profilesLoaded || value.eater_ids === undefined || other.eater_ids === undefined) {
+    return dish;
+  }
+  const ids = normalizeMealDiaryEaterIds(value.eater_ids);
+  const otherIds = normalizeMealDiaryEaterIds(other.eater_ids);
+  if (JSON.stringify(ids) === JSON.stringify(otherIds)) {
+    return dish;
+  }
+  return t('whosIn.conflictValue', { dish, eaters: displayEaters(ids) });
+};
 
 const handleKeepMine = (row: MealDiarySyncConflict) => {
   emit('keepMine', row);

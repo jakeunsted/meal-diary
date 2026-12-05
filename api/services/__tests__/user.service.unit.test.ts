@@ -259,6 +259,7 @@ describe('deleteUserAccount', () => {
   beforeEach(() => {
     // No family groups created by the user unless a test says otherwise
     vi.spyOn(FamilyGroup, 'findAll').mockResolvedValue([]);
+    vi.spyOn(FamilyMember, 'findAll').mockResolvedValue([] as never);
     vi.spyOn(FamilyMember, 'destroy').mockResolvedValue(0);
     vi.spyOn(FamilyMember, 'update').mockResolvedValue([0] as never);
   });

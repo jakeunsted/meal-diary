@@ -1,6 +1,8 @@
 export interface MealDiarySlotValue {
   dish: string | null;
   recipe_id: number | null;
+  /** Who is eating. null = everyone. Absent = unchanged / not sent (older clients). */
+  eater_ids?: number[] | null;
 }
 
 export interface MealDiarySyncSlot {
@@ -9,6 +11,7 @@ export interface MealDiarySyncSlot {
   baseline: MealDiarySlotValue;
   dish: string | null;
   recipe_id: number | null;
+  eater_ids?: number[] | null;
 }
 
 export interface MealDiarySyncRequest {
@@ -40,6 +43,7 @@ export interface MealDiaryResolveSlot {
   meal_slot_id: number;
   dish: string | null;
   recipe_id: number | null;
+  eater_ids?: number[] | null;
   expected: MealDiarySlotValue;
   baseline: MealDiarySlotValue;
 }
@@ -60,13 +64,75 @@ export const normalizeMealDiaryDish = (
   return trimmed.length === 0 ? null : trimmed;
 };
 
+/** Keep positive integers, dedupe and sort ascending. Empty, null or undefined is null (everyone). */
+export const normalizeMealDiaryEaterIds = (
+  ids: readonly number[] | null | undefined
+): number[] | null => {
+  if (!ids) {
+    return null;
+  }
+  const kept = [...new Set(ids.filter((id) => Number.isInteger(id) && id > 0))].sort(
+    (left, right) => left - right
+  );
+  return kept.length === 0 ? null : kept;
+};
+
+const sameEaterIds = (left: number[] | null, right: number[] | null): boolean =>
+  left === null || right === null
+    ? left === right
+    : left.length === right.length && left.every((id, index) => id === right[index]);
+
 /**
  * Shared equality check for a diary slot.
  * Both dishes are normalized, then dish and recipe_id must both be equal.
+ * eater_ids are compared only when both sides carry the key.
  */
 export const mealDiarySlotValuesMatch = (
   left: MealDiarySlotValue,
   right: MealDiarySlotValue
 ): boolean =>
   normalizeMealDiaryDish(left.dish) === normalizeMealDiaryDish(right.dish) &&
-  (left.recipe_id ?? null) === (right.recipe_id ?? null);
+  (left.recipe_id ?? null) === (right.recipe_id ?? null) &&
+  (left.eater_ids === undefined ||
+    right.eater_ids === undefined ||
+    sameEaterIds(
+      normalizeMealDiaryEaterIds(left.eater_ids),
+      normalizeMealDiaryEaterIds(right.eater_ids)
+    ));
+
+/** Strict equality: values match and both sides either carry eater_ids or both leave it out. */
+export const mealDiarySlotValuesEqual = (
+  left: MealDiarySlotValue,
+  right: MealDiarySlotValue
+): boolean =>
+  mealDiarySlotValuesMatch(left, right) &&
+  (left.eater_ids === undefined) === (right.eater_ids === undefined);
+
+/**
+ * Toggle one profile in an eater list. null = everyone.
+ * Removing the last selected person returns current unchanged; selecting everyone collapses to null.
+ */
+export const toggleMealDiaryEater = (
+  current: number[] | null,
+  profileIds: readonly number[],
+  profileId: number
+): number[] | null => {
+  if (!profileIds.includes(profileId)) {
+    return current;
+  }
+  const selected = new Set(
+    current === null ? profileIds : current.filter((id) => profileIds.includes(id))
+  );
+  if (selected.has(profileId)) {
+    selected.delete(profileId);
+  } else {
+    selected.add(profileId);
+  }
+  if (selected.size === 0) {
+    return current;
+  }
+  if (profileIds.every((id) => selected.has(id))) {
+    return null;
+  }
+  return normalizeMealDiaryEaterIds([...selected]);
+};

@@ -364,7 +364,7 @@ describe('deleteRecipe', () => {
       { bind: [8], transaction }
     );
     expect(dailyMealEntryUpdate).toHaveBeenCalledWith(
-      { dish: '', recipe_id: null },
+      { dish: '', recipe_id: null, eater_ids: null },
       { where: { recipe_id: 8 }, transaction }
     );
     expect(ingredientDestroy).toHaveBeenCalledWith({

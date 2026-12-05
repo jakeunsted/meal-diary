@@ -188,9 +188,11 @@ describe('family profile routes', () => {
   it('DELETE a hand-made profile returns 204', async () => {
     vi.spyOn(FamilyMember, 'findOne').mockResolvedValue(profileRow() as never);
     vi.spyOn(FamilyMember, 'destroy').mockResolvedValue(1);
+    const strip = vi.spyOn(sequelize, 'query').mockResolvedValue([[], 0] as never);
 
     const res = await request(app).delete(`${base}/3`).set(auth);
 
     expect(res.status).toBe(204);
+    expect(strip).toHaveBeenCalledWith(expect.stringContaining('array_remove'), expect.objectContaining({ bind: [3, 7] }));
   });
 });

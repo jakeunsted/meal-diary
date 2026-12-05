@@ -78,7 +78,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   logout: async () => {
     const familyGroupId = get().user?.family_group_id;
-    if (familyGroupId && Platform.OS === 'android') {
+    if (familyGroupId && Platform.OS !== 'web') {
       try {
         await flushMealDiaryPending(queryClient, familyGroupId, {
           presentReview: false,

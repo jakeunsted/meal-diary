@@ -286,7 +286,7 @@ export const deleteRecipe = async (recipeId: number): Promise<void> => {
     );
 
     await DailyMealEntry.update(
-      { dish: '', recipe_id: null },
+      { dish: '', recipe_id: null, eater_ids: null },
       { where: { recipe_id: recipeId }, transaction }
     );
 

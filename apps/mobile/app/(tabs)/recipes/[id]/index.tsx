@@ -1,7 +1,7 @@
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { FEATURE_FLAGS } from '@meal-diary/shared';
+import { FEATURE_FLAGS, scaleQuantity } from '@meal-diary/shared';
 import { useLocalSearchParams, usePathname, useRouter, type Href } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
@@ -55,7 +55,7 @@ export default function RecipeDetailScreen() {
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, serves: servesParam } = useLocalSearchParams<{ id: string; serves?: string }>();
   const recipeId = id ? Number.parseInt(id, 10) : undefined;
   const parsedRecipeId = Number.isFinite(recipeId) ? recipeId : undefined;
   const userQuery = useCurrentUser();
@@ -64,6 +64,7 @@ export default function RecipeDetailScreen() {
   const recipeEntitlements = useRecipeEntitlements(entitlementsQuery.data);
   const recipeQuery = useRecipe(parsedRecipeId);
   const allergenTagsEnabled = useFeatureFlag(FEATURE_FLAGS.allergenTags);
+  const whosInEnabled = useFeatureFlag(FEATURE_FLAGS.whosIn);
   const profilesQuery = useFamilyProfiles(allergenTagsEnabled ? familyGroupId : undefined);
   const deleteRecipeMutation = useDeleteRecipe();
   const bulkAddShoppingListItemsMutation = useBulkAddShoppingListItems();
@@ -76,6 +77,24 @@ export default function RecipeDetailScreen() {
 
   const recipe = recipeQuery.data;
   const isLoading = recipeQuery.isLoading && !recipe;
+  const servesValue = Number(servesParam);
+  const serves =
+    whosInEnabled && Number.isFinite(servesValue) && servesValue > 0 && servesValue <= 24
+      ? servesValue
+      : null;
+  // Display-only scaling for the add-to-list modal; the recipe itself is never changed.
+  const listIngredients = useMemo(() => {
+    const ingredients = recipe?.ingredients ?? [];
+    const portions = recipe?.portions;
+    if (!serves || !portions) {
+      return ingredients;
+    }
+    return ingredients.map((ingredient) =>
+      ingredient.quantity == null
+        ? ingredient
+        : { ...ingredient, quantity: scaleQuantity(ingredient.quantity, serves, portions) }
+    );
+  }, [recipe?.ingredients, recipe?.portions, serves]);
 
   useEffect(() => {
     if (!parsedRecipeId || recipe?.id == null) {
@@ -127,7 +146,7 @@ export default function RecipeDetailScreen() {
       return;
     }
 
-    const selectedIngredients = filterIngredientsBySelectedKeys(recipe.ingredients, selectedKeys);
+    const selectedIngredients = filterIngredientsBySelectedKeys(listIngredients, selectedKeys);
     if (!selectedIngredients.length) {
       return;
     }
@@ -291,6 +310,21 @@ export default function RecipeDetailScreen() {
               </View>
             ) : null}
 
+            {serves ? (
+              <View className="mb-4 gap-1">
+                <Text className="text-sm text-ice" testID="recipe-serves">
+                  {recipe.portions
+                    ? t('whosIn.servesWithRecipe', { serves, portions: recipe.portions })
+                    : t('whosIn.serves', { serves })}
+                </Text>
+                <Text className="text-xs text-ice/70">
+                  {recipe.portions
+                    ? t('whosIn.recipeScaled', { serves })
+                    : t('whosIn.recipeNoPortions')}
+                </Text>
+              </View>
+            ) : null}
+
             {allergenTagsEnabled ? (
               <RecipeDietarySummary
                 recipe={recipe}
@@ -381,7 +415,7 @@ export default function RecipeDetailScreen() {
 
       <AddRecipeToShoppingListModal
         visible={isAddToShoppingListModalVisible}
-        ingredients={recipe?.ingredients ?? []}
+        ingredients={listIngredients}
         isSubmitting={bulkAddShoppingListItemsMutation.isPending}
         onClose={() => setIsAddToShoppingListModalVisible(false)}
         onConfirm={(selectedKeys) => void handleConfirmAddToShoppingList(selectedKeys)}

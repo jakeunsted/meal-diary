@@ -294,7 +294,12 @@ export const updateDailyMealWithSlots = async (
   );
 
   if (Array.isArray(slotUpdates) && slotUpdates.length > 0) {
-    await applySlotDishUpdates(familyGroupId, updatedMeal.dataValues.id, slotUpdates);
+    // Legacy PATCH never writes eaters: drop eater_ids or any other extra key.
+    await applySlotDishUpdates(
+      familyGroupId,
+      updatedMeal.dataValues.id,
+      slotUpdates.map(({ meal_slot_id, dish, recipe_id }) => ({ meal_slot_id, dish, recipe_id }))
+    );
     await updatedMeal.reload();
   }
 

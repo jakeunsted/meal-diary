@@ -111,24 +111,69 @@ describe('backfillFamilyProfiles', () => {
 
 describe('deleteUserProfiles', () => {
   it("destroys every profile with that user_id, which leaves hand-made (null) profiles alone", async () => {
+    vi.spyOn(FamilyMember, 'findAll').mockResolvedValue([] as never);
     const destroy = vi.spyOn(FamilyMember, 'destroy').mockResolvedValue(2);
 
     expect(await deleteUserProfiles(5, transaction as never)).toBe(2);
     expect(destroy).toHaveBeenCalledWith({ where: { user_id: 5 }, transaction });
+  });
+
+  it('strips each linked profile from eaters in its own group with the passed transaction, then destroys', async () => {
+    const findAll = vi.spyOn(FamilyMember, 'findAll').mockResolvedValue([
+      { dataValues: { id: 3, family_group_id: 7 } },
+      { dataValues: { id: 8, family_group_id: 11 } },
+    ] as never);
+    const query = vi.spyOn(sequelize, 'query').mockResolvedValue([[], 0] as never);
+    const destroy = vi.spyOn(FamilyMember, 'destroy').mockResolvedValue(2);
+
+    expect(await deleteUserProfiles(5, transaction as never)).toBe(2);
+    expect(findAll).toHaveBeenCalledWith({
+      where: { user_id: 5 },
+      attributes: ['id', 'family_group_id'],
+      transaction,
+    });
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenNthCalledWith(1, expect.stringContaining('array_remove(e.eater_ids, $1::int)'), {
+      bind: [3, 7],
+      transaction,
+    });
+    expect(query).toHaveBeenNthCalledWith(2, expect.stringContaining('m.family_group_id = $2'), {
+      bind: [8, 11],
+      transaction,
+    });
+    expect(query.mock.invocationCallOrder[1]).toBeLessThan(destroy.mock.invocationCallOrder[0]);
   });
 });
 
 describe('deleteFamilyProfile', () => {
   it('refuses a linked profile and destroys a hand-made one', async () => {
     const destroy = vi.spyOn(FamilyMember, 'destroy').mockResolvedValue(1);
+    const query = vi.spyOn(sequelize, 'query').mockResolvedValue([[], 0] as never);
     vi.spyOn(FamilyMember, 'findOne').mockResolvedValueOnce(profileRow({ user_id: 5 }) as never);
 
     await expect(deleteFamilyProfile(7, 3)).rejects.toThrow(FamilyProfileLinkedError);
     expect(destroy).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
 
     vi.spyOn(FamilyMember, 'findOne').mockResolvedValueOnce(profileRow() as never);
     await deleteFamilyProfile(7, 3);
-    expect(destroy).toHaveBeenCalledWith({ where: { id: 3, family_group_id: 7, user_id: null } });
+    expect(destroy).toHaveBeenCalledWith({ where: { id: 3, family_group_id: 7, user_id: null }, transaction });
+  });
+
+  it('strips the profile from eaters and destroys it in one transaction', async () => {
+    const findOne = vi.spyOn(FamilyMember, 'findOne').mockResolvedValue(profileRow() as never);
+    const query = vi.spyOn(sequelize, 'query').mockResolvedValue([[], 0] as never);
+    const destroy = vi.spyOn(FamilyMember, 'destroy').mockResolvedValue(1);
+
+    await deleteFamilyProfile(7, 3);
+
+    expect(sequelize.transaction).toHaveBeenCalledTimes(1);
+    expect(findOne).toHaveBeenCalledWith({ where: { id: 3, family_group_id: 7 }, transaction });
+    expect(query).toHaveBeenCalledWith(
+      expect.stringMatching(/UPDATE daily_meal_entries[\s\S]*NULLIF\(array_remove\(e\.eater_ids, \$1::int\), '\{\}'\)[\s\S]*\$1::int = ANY\(e\.eater_ids\)/),
+      { bind: [3, 7], transaction }
+    );
+    expect(query.mock.invocationCallOrder[0]).toBeLessThan(destroy.mock.invocationCallOrder[0]);
   });
 });
 

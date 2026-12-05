@@ -1,5 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { mealDiarySlotValuesMatch, normalizeMealDiaryDish } from '@meal-diary/shared';
+import {
+  mealDiarySlotValuesEqual,
+  normalizeMealDiaryDish,
+  normalizeMealDiaryEaterIds,
+} from '@meal-diary/shared';
 import type { MealDiarySlotValue } from '@meal-diary/shared';
 
 import { normalizeMealDiaryWeekKey } from '@/lib/diary/mealDiaryWeekKey';
@@ -13,6 +17,8 @@ export interface MealDiaryPendingSlot {
   baseline: MealDiarySlotValue;
   dish: string | null;
   recipe_id: number | null;
+  /** Absent = eaters not edited. null = everyone. */
+  eater_ids?: number[] | null;
 }
 
 const memoryQueues = new Map<number, MealDiaryPendingSlot[]>();
@@ -34,10 +40,15 @@ function slotIdentity(slot: { day_of_week: number; meal_slot_id: number }): stri
   return `${slot.day_of_week}:${slot.meal_slot_id}`;
 }
 
-function toSlotValue(dish: string | null, recipeId: number | null): MealDiarySlotValue {
+function toSlotValue(
+  dish: string | null,
+  recipeId: number | null,
+  eaterIds?: number[] | null
+): MealDiarySlotValue {
   return {
     dish: normalizeMealDiaryDish(dish),
     recipe_id: recipeId ?? null,
+    ...(eaterIds !== undefined ? { eater_ids: normalizeMealDiaryEaterIds(eaterIds) } : {}),
   };
 }
 
@@ -63,7 +74,8 @@ function normalizePendingSlot(value: unknown): MealDiaryPendingSlot | null {
 
   const baseline = toSlotValue(
     slot.baseline.dish ?? null,
-    slot.baseline.recipe_id ?? null
+    slot.baseline.recipe_id ?? null,
+    slot.baseline.eater_ids
   );
 
   return {
@@ -71,8 +83,7 @@ function normalizePendingSlot(value: unknown): MealDiaryPendingSlot | null {
     day_of_week: slot.day_of_week,
     meal_slot_id: slot.meal_slot_id,
     baseline,
-    dish: normalizeMealDiaryDish(slot.dish),
-    recipe_id: slot.recipe_id ?? null,
+    ...toSlotValue(slot.dish ?? null, slot.recipe_id ?? null, slot.eater_ids),
   };
 }
 
@@ -187,17 +198,18 @@ export async function recordMealDiaryPendingEdit(
   );
   const baseline = existing
     ? existing.baseline
-    : toSlotValue(edit.baseline.dish, edit.baseline.recipe_id);
+    : toSlotValue(edit.baseline.dish, edit.baseline.recipe_id, edit.baseline.eater_ids);
+  // An edit without eater_ids keeps the eaters an earlier pending edit queued.
+  const eaterIds = edit.eater_ids !== undefined ? edit.eater_ids : existing?.eater_ids;
   const nextSlot: MealDiaryPendingSlot = {
     week_start_date: weekKey,
     day_of_week: edit.day_of_week,
     meal_slot_id: edit.meal_slot_id,
     baseline,
-    dish: normalizeMealDiaryDish(edit.dish),
-    recipe_id: edit.recipe_id ?? null,
+    ...toSlotValue(edit.dish, edit.recipe_id, eaterIds),
   };
 
-  if (mealDiarySlotValuesMatch(nextSlot, baseline)) {
+  if (mealDiarySlotValuesEqual(nextSlot, baseline)) {
     if (!existing) {
       return null;
     }

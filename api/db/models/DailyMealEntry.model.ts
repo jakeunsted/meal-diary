@@ -10,6 +10,8 @@ export interface DailyMealEntryAttributes {
   position: number;
   dish: string | null;
   recipe_id: number | null;
+  /** Profile ids eating this entry. null = everyone. */
+  eater_ids: number[] | null;
   created_at?: Date;
   updated_at?: Date;
 }
@@ -17,7 +19,7 @@ export interface DailyMealEntryAttributes {
 interface DailyMealEntryCreationAttributes
   extends Optional<
     DailyMealEntryAttributes,
-    'id' | 'dish' | 'recipe_id' | 'created_at' | 'updated_at'
+    'id' | 'dish' | 'recipe_id' | 'eater_ids' | 'created_at' | 'updated_at'
   > {}
 
 class DailyMealEntry extends Model<DailyMealEntryAttributes, DailyMealEntryCreationAttributes> {}
@@ -55,6 +57,11 @@ DailyMealEntry.init(
     },
     recipe_id: {
       type: DataTypes.INTEGER,
+      allowNull: true,
+    },
+    // ponytail: no defaultValue; it breaks sync({ alter: true }) on nullable columns here
+    eater_ids: {
+      type: DataTypes.ARRAY(DataTypes.INTEGER),
       allowNull: true,
     },
     created_at: {

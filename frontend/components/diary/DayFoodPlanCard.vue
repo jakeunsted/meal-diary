@@ -7,9 +7,8 @@
       </div>
       <div class="card-body bg-base-300 rounded-b-lg" v-if="isOpen">
         <div class="card-content">
+          <template v-for="slot in displaySlots" :key="slot.key">
           <div
-            v-for="slot in displaySlots"
-            :key="slot.key"
             class="mb-3 flex items-center gap-3"
             :data-testid="`${slot.testIdPrefix}-row`"
           >
@@ -23,7 +22,7 @@
                 class="badge badge-primary min-w-0 max-w-full cursor-pointer truncate"
                 :data-testid="`${slot.testIdPrefix}-recipe-badge`"
                 :title="slot.meal.name"
-                @click.stop="handleNavigateToRecipe(slot.meal.recipeId)"
+                @click.stop="handleNavigateToRecipe(slot.meal.recipeId, slot.serves)"
               >
                 {{ slot.meal.name }}
               </span>
@@ -60,6 +59,26 @@
               {{ $t('Set Meal +') }}
             </button>
           </div>
+          <div
+            v-if="slot.meal?.name && slot.mealSlotId != null && profiles.length >= 1"
+            class="flex flex-col items-end gap-1 mb-3"
+          >
+            <DiaryEaterPicker
+              v-if="profiles.length >= 2"
+              :profiles="profiles"
+              :eater-ids="slot.eaterIds"
+              :slot-name="slot.label"
+              :disabled="readOnly"
+              :data-testid="`${slot.testIdPrefix}-eaters`"
+              @change="(ids) => $emit('setEaters', { mealSlotId: slot.mealSlotId, eaterIds: ids })"
+            />
+            <p class="text-xs opacity-70" :data-testid="`${slot.testIdPrefix}-serves`">
+              {{ slot.portions
+                ? t('whosIn.servesWithRecipe', { serves: slot.serves, portions: slot.portions })
+                : t('whosIn.serves', { serves: slot.serves }) }}
+            </p>
+          </div>
+          </template>
         </div>
       </div>
     </div>
@@ -67,6 +86,9 @@
 </template>
 
 <script setup>
+import { resolveEaters, servingsNeeded } from '@meal-diary/shared';
+import DiaryEaterPicker from '~/components/diary/DiaryEaterPicker.vue';
+
 const router = useRouter();
 const { t } = useI18n();
 
@@ -106,9 +128,19 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  profiles: {
+    required: false,
+    type: Array,
+    default: () => [],
+  },
+  recipePortions: {
+    required: false,
+    type: Object,
+    default: () => ({}),
+  },
 });
 
-defineEmits(['setMeal']);
+defineEmits(['setMeal', 'setEaters']);
 
 const isOpen = ref(!props.isPastDay);
 
@@ -123,10 +155,15 @@ const displaySlots = computed(() => {
       .map((slot) => {
         const legacy = slot.legacy_key;
         const testIdPrefix = legacy || `slot-${slot.meal_slot_id}`;
+        const eaterIds = slot.eater_ids ?? null;
         return {
           key: slot.meal_slot_id,
           label: slot.name,
           testIdPrefix,
+          mealSlotId: slot.meal_slot_id,
+          eaterIds,
+          serves: servingsNeeded(resolveEaters(eaterIds, props.profiles)),
+          portions: slot.recipe_id ? props.recipePortions[slot.recipe_id] ?? null : null,
           meal: {
             name: slot.dish,
             recipeId: slot.recipe_id,
@@ -168,9 +205,10 @@ const toggleCard = () => {
   isOpen.value = !isOpen.value;
 };
 
-const handleNavigateToRecipe = (recipeId) => {
+const handleNavigateToRecipe = (recipeId, serves) => {
   if (recipeId) {
-    router.push(`/recipes/${recipeId}?from=diary`);
+    const servesQuery = props.profiles.length && serves > 0 ? `&serves=${serves}` : '';
+    router.push(`/recipes/${recipeId}?from=diary${servesQuery}`);
   }
 };
 </script>

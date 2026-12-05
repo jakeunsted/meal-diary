@@ -8,6 +8,8 @@ interface MockApiOptions {
   recipes?: Array<Record<string, any>>;
   recipeCategories?: Array<Record<string, any>>;
   familyProfiles?: Array<Record<string, any>>;
+  /** Slot values seeded into every diary week the mock serves. */
+  diaryEntries?: Array<Record<string, any>>;
 }
 
 export interface EntitlementsFixtureOptions {
@@ -133,6 +135,7 @@ interface MockApiState {
   recipes: Array<Record<string, any>>;
   recipeCategories: Array<Record<string, any>>;
   familyProfiles: Array<Record<string, any>>;
+  diaryWeeks: Record<string, Array<Record<string, any>>>;
   entitlements: Record<string, any>;
 }
 
@@ -167,6 +170,7 @@ const createWeeklyMeals = (weekStartDate: string) => {
     position: slot.position,
     dish: null,
     recipe_id: null,
+    eater_ids: null,
     legacy_key: slot.legacy_key,
   }));
 
@@ -305,6 +309,7 @@ const createMockApiState = (options: MockApiOptions = {}): MockApiState => {
     recipes,
     recipeCategories,
     // A new family starts with only the user's own auto-created profile
+    diaryWeeks: {},
     familyProfiles: options.familyProfiles?.map((profile) => createFamilyProfileFixture(profile)) ?? [
       createFamilyProfileFixture({ id: 1, user_id: 1, display_name: 'Meal' }),
       ...(options.userWithoutFamilyGroup
@@ -349,6 +354,42 @@ const categoryNameMessage = (code: string) => {
 
 export const installMockApi = (options: MockApiOptions = {}) => {
   const state = createMockApiState(options);
+
+  // Writes a slot value the way the API does: legacy columns follow, and clearing dish+recipe resets eaters.
+  const writeDiarySlot = (day: Record<string, any>, value: Record<string, any>) => {
+    const slot = day.slots.find((entry: Record<string, any>) => entry.meal_slot_id === value.meal_slot_id);
+    if (!slot) {
+      return false;
+    }
+    slot.dish = value.dish ?? null;
+    slot.recipe_id = value.recipe_id ?? null;
+    if (value.eater_ids !== undefined) {
+      slot.eater_ids = value.eater_ids;
+    }
+    if (!slot.dish && slot.recipe_id == null) {
+      slot.eater_ids = null;
+    }
+    if (slot.legacy_key) {
+      day[slot.legacy_key] = slot.dish;
+      day[`${slot.legacy_key}_recipe_id`] = slot.recipe_id;
+    }
+    return true;
+  };
+
+  // ponytail: weeks are only stored once seeded or synced; otherwise GET keeps serving a fresh empty week.
+  const diaryWeek = (weekStartDate: string, create = false) => {
+    if (!state.diaryWeeks[weekStartDate] && (create || options.diaryEntries?.length)) {
+      const week = createWeeklyMeals(weekStartDate);
+      for (const entry of options.diaryEntries ?? []) {
+        const day = week.find((candidate) => candidate.day_of_week === entry.day_of_week);
+        if (day) {
+          writeDiarySlot(day, entry);
+        }
+      }
+      state.diaryWeeks[weekStartDate] = week;
+    }
+    return state.diaryWeeks[weekStartDate];
+  };
   let nextItemId = 2000;
   let nextRecipeId = 900;
   let nextCategoryId = Math.max(
@@ -776,11 +817,32 @@ export const installMockApi = (options: MockApiOptions = {}) => {
       return;
     }
 
+    const stored = diaryWeek(weekStartDate);
     req.reply({
       statusCode: 200,
-      body: createWeeklyMeals(weekStartDate),
+      body: stored ? JSON.parse(JSON.stringify(stored)) : createWeeklyMeals(weekStartDate),
     });
   }).as('apiGetMealDiary');
+
+  // Default sync: apply every slot (including eater_ids) and report it applied.
+  cy.intercept('POST', /\/api\/meal-diaries\/\d+\/daily-meals\/sync$/, (req) => {
+    const weekStartDate = req.body?.week_start_date || getCurrentWeekStartKey();
+    const week = diaryWeek(weekStartDate, true);
+    const slots: Array<Record<string, any>> = Array.isArray(req.body?.slots) ? req.body.slots : [];
+    const results = slots.map((slot) => {
+      const day = week.find((candidate) => candidate.day_of_week === slot.day_of_week);
+      const applied = day ? writeDiarySlot(day, slot) : false;
+      return {
+        day_of_week: slot.day_of_week,
+        meal_slot_id: slot.meal_slot_id,
+        status: applied ? 'applied' : 'slot_removed',
+      };
+    });
+    req.reply({
+      statusCode: 200,
+      body: { dailyMeals: JSON.parse(JSON.stringify(week)), results },
+    });
+  }).as('apiSyncMealDiaryDefault');
 
   cy.intercept('PATCH', /\/api\/meal-diaries\/\d+\/daily-meals$/, (req) => {
     const incomingMeal = req.body;

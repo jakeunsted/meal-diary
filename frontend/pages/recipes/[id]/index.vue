@@ -67,6 +67,17 @@
         {{ recipe.portions }} {{ $t('portions') }}
       </div>
 
+      <div v-if="serves" class="mb-4">
+        <p data-testid="recipe-serves">
+          {{ recipe.portions
+            ? $t('whosIn.servesWithRecipe', { serves, portions: recipe.portions })
+            : $t('whosIn.serves', { serves }) }}
+        </p>
+        <p class="text-sm text-base-content/60" data-testid="recipe-serves-hint">
+          {{ recipe.portions ? $t('whosIn.recipeScaled', { serves }) : $t('whosIn.recipeNoPortions') }}
+        </p>
+      </div>
+
       <RecipeDietarySummary
         v-if="allergenTagsEnabled"
         :recipe="recipe"
@@ -131,7 +142,7 @@
     <!-- Add to shopping list modal -->
     <RecipeAddToShoppingListModal
       ref="addToShoppingListModalRef"
-      :ingredients="recipe?.ingredients ?? []"
+      :ingredients="listIngredients"
       :is-submitting="isAddingToShoppingList"
       @confirm="handleConfirmAddToShoppingList"
     />
@@ -160,7 +171,7 @@ definePageMeta({
   middleware: 'auth'
 });
 
-import { FEATURE_FLAGS } from '@meal-diary/shared';
+import { FEATURE_FLAGS, scaleQuantity } from '@meal-diary/shared';
 import { useRecipeStore } from '~/stores/recipe';
 import { useUserStore } from '~/stores/user';
 import { useFamilyStore } from '~/stores/family';
@@ -182,6 +193,7 @@ const { openPaywall } = usePaywall();
 const { t } = useI18n();
 const familyStore = useFamilyStore();
 const { enabled: allergenTagsEnabled } = useFeatureFlag(FEATURE_FLAGS.allergenTags);
+const { enabled: whosInEnabled } = useFeatureFlag(FEATURE_FLAGS.whosIn);
 
 // Clashes need every family profile
 // ponytail: refetches on each visit so clashes see other members' edits; the last list stays usable meanwhile.
@@ -202,6 +214,23 @@ if (import.meta.client) {
   recipeStore.hydrateCurrentRecipe(parseInt(String(route.params.id)));
 }
 const canAddToShoppingList = hasFeature('recipe_to_shopping_list');
+
+// Servings carried from the diary entry; display-only, never written back to the recipe.
+const serves = computed(() => {
+  const value = Number(route.query.serves);
+  return whosInEnabled.value && Number.isFinite(value) && value > 0 && value <= 24 ? value : null;
+});
+
+const listIngredients = computed<RecipeIngredient[]>(() => {
+  const ingredients = recipe.value?.ingredients ?? [];
+  const portions = recipe.value?.portions;
+  if (!serves.value || !portions) return ingredients;
+  return ingredients.map((ingredient) =>
+    ingredient.quantity == null
+      ? ingredient
+      : { ...ingredient, quantity: scaleQuantity(ingredient.quantity, serves.value as number, portions) }
+  );
+});
 
 const getIngredientKey = (ingredient: RecipeIngredient, index: number): string => {
   return ingredient.id != null ? String(ingredient.id) : `index-${index}`;
@@ -267,7 +296,7 @@ const handleOpenAddToShoppingListModal = () => {
 const handleConfirmAddToShoppingList = async (selectedKeys: string[]) => {
   if (!recipe.value?.ingredients?.length || !userStore.user?.family_group_id) return;
 
-  const selectedIngredients = filterIngredientsBySelectedKeys(recipe.value.ingredients, selectedKeys);
+  const selectedIngredients = filterIngredientsBySelectedKeys(listIngredients.value, selectedKeys);
   if (!selectedIngredients.length) return;
 
   isAddingToShoppingList.value = true;

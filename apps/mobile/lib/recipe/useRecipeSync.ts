@@ -20,7 +20,7 @@ export function useRecipeSync(familyGroupId: number | undefined): void {
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    if (Platform.OS !== 'android' || familyGroupId == null) {
+    if (Platform.OS === 'web' || familyGroupId == null) {
       return;
     }
 
@@ -78,7 +78,7 @@ export function useRecipeSyncStatus(familyGroupId: number | undefined): RecipeSy
     getRecipeSyncVersion
   );
   void syncVersion;
-  if (!familyGroupId || Platform.OS !== 'android') {
+  if (!familyGroupId || Platform.OS === 'web') {
     return { isFlushing: false, syncError: false, pendingCount: 0 };
   }
   return getRecipeSyncStatus(familyGroupId);
@@ -91,7 +91,7 @@ export function useRecipeConflicts(familyGroupId: number | undefined): RecipeSyn
     getRecipeSyncVersion
   );
   void syncVersion;
-  if (!familyGroupId || Platform.OS !== 'android') {
+  if (!familyGroupId || Platform.OS === 'web') {
     return [];
   }
   return getRecipeConflicts(familyGroupId);

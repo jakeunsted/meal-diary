@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import * as Network from 'expo-network';
 import {
-  mealDiarySlotValuesMatch,
+  mealDiarySlotValuesEqual,
   OFFLINE_REQUEST_TIMEOUT_MS,
   type MealDiaryResolveRequest,
   type MealDiarySyncRequest,
@@ -194,10 +194,11 @@ function writeWeek(
   void saveWeeklyMealsCache(familyGroupId, weekKey, meals);
 }
 
-function slotValue(slot: { dish: string | null; recipe_id: number | null }): MealDiarySlotValue {
+function slotValue(slot: MealDiarySlotValue): MealDiarySlotValue {
   return {
     dish: slot.dish,
     recipe_id: slot.recipe_id,
+    ...(slot.eater_ids !== undefined ? { eater_ids: slot.eater_ids } : {}),
   };
 }
 
@@ -219,8 +220,8 @@ function stillMatchesSubmission(
   submitted: MealDiaryPendingSlot
 ): boolean {
   return (
-    mealDiarySlotValuesMatch(slotValue(current), slotValue(submitted)) &&
-    mealDiarySlotValuesMatch(current.baseline, submitted.baseline)
+    mealDiarySlotValuesEqual(slotValue(current), slotValue(submitted)) &&
+    mealDiarySlotValuesEqual(current.baseline, submitted.baseline)
   );
 }
 
@@ -292,7 +293,17 @@ function settleWeekResults(
       continue;
     }
 
-    if (!submittedSlot || !stillMatchesSubmission(current, submittedSlot)) {
+    if (!submittedSlot) {
+      continue;
+    }
+
+    if (!stillMatchesSubmission(current, submittedSlot)) {
+      // Edited while in flight: the server now holds what we sent, so that becomes the baseline.
+      if (result.status === 'applied' || result.status === 'already_saved') {
+        next = next.map((slot) =>
+          slot === current ? { ...slot, baseline: slotValue(submittedSlot) } : slot
+        );
+      }
       continue;
     }
 
@@ -323,8 +334,7 @@ function settleWeekResults(
         samePendingSlot(slot, weekKey, result.day_of_week, result.meal_slot_id)
           ? {
               ...slot,
-              dish: yours.dish,
-              recipe_id: yours.recipe_id,
+              ...slotValue(yours),
               baseline,
             }
           : slot
@@ -423,6 +433,7 @@ async function flushUnlocked(
         baseline: slot.baseline,
         dish: slot.dish,
         recipe_id: slot.recipe_id,
+        ...(slot.eater_ids !== undefined ? { eater_ids: slot.eater_ids } : {}),
       })),
     };
 
@@ -612,6 +623,7 @@ export async function keepMealDiaryMine(
         meal_slot_id: row.mealSlotId,
         dish: row.yours.dish,
         recipe_id: row.yours.recipe_id,
+        ...(row.yours.eater_ids !== undefined ? { eater_ids: row.yours.eater_ids } : {}),
         expected: row.theirs,
         baseline: row.baseline,
       })),
@@ -718,8 +730,7 @@ async function applyResolveResponse(
         samePendingSlot(slot, weekKey, result.day_of_week, result.meal_slot_id)
           ? {
               ...slot,
-              dish: yours.dish,
-              recipe_id: yours.recipe_id,
+              ...slotValue(yours),
               baseline,
             }
           : slot

@@ -3,6 +3,8 @@ import {
   User,
   FamilyGroup,
   MealDiary,
+  DailyMeal,
+  DailyMealEntry,
   ShoppingList,
   Recipe,
   RecipeCategory,
@@ -59,8 +61,16 @@ describe('exportUserData', () => {
         }),
       },
     ] as never);
-    vi.spyOn(MealDiary, 'findAll').mockResolvedValue([
-      { toJSON: () => ({ id: 1, week_start_date: '2026-06-08' }) },
+    const mealDiaryFind = vi.spyOn(MealDiary, 'findAll').mockResolvedValue([
+      {
+        toJSON: () => ({
+          id: 1,
+          week_start_date: '2026-06-08',
+          DailyMeals: [
+            { id: 2, day_of_week: 3, entries: [{ id: 5, meal_slot_id: 9, dish: 'Lasagne', eater_ids: [4, 6] }] },
+          ],
+        }),
+      },
     ] as never);
     vi.spyOn(ShoppingList, 'findAll').mockResolvedValue([
       { toJSON: () => ({ id: 1, family_group_id: 7 }) },
@@ -107,6 +117,14 @@ describe('exportUserData', () => {
       { id: 9, name: 'Slow cooker', is_default: false, default_key: null },
     ]);
     expect(result.mealDiaries).toHaveLength(1);
+    expect(mealDiaryFind).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: [{ model: DailyMeal, include: [{ model: DailyMealEntry, as: 'entries' }] }],
+      })
+    );
+    expect(result.mealDiaries[0].DailyMeals[0].entries).toEqual([
+      { id: 5, meal_slot_id: 9, dish: 'Lasagne', eater_ids: [4, 6] },
+    ]);
     expect(result.shoppingLists).toHaveLength(1);
     expect(profileFind).toHaveBeenCalledWith({
       where: { family_group_id: 7 },

@@ -201,7 +201,7 @@ export async function saveRecipeEdit(
   const pending = getRecipePendingEdits(input.familyGroupId)
     .some((edit) => edit.recipeId === input.recipeId);
 
-  if (Platform.OS === 'android' && (!deviceOnline || pending)) {
+  if (Platform.OS !== 'web' && (!deviceOnline || pending)) {
     const shown = await queueEdit(
       queryClient,
       input.familyGroupId,
@@ -228,7 +228,7 @@ export async function saveRecipeEdit(
     patchStatus(input.familyGroupId, {});
     return saved;
   } catch (error) {
-    if (Platform.OS === 'android' && isNetworkError(error)) {
+    if (Platform.OS !== 'web' && isNetworkError(error)) {
       return queueEdit(
         queryClient,
         input.familyGroupId,
@@ -287,7 +287,7 @@ export async function flushRecipePending(
   queryClient: QueryClient,
   familyGroupId: number
 ): Promise<void> {
-  if (Platform.OS !== 'android') {
+  if (Platform.OS === 'web') {
     return;
   }
   if (flushLocks.has(familyGroupId)) {

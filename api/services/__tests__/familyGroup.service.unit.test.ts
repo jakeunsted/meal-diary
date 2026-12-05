@@ -25,6 +25,8 @@ const fakeGroup = (id: number, createdBy: number) =>
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  // deleteUserProfiles looks up linked profiles to strip them from diary eaters first
+  vi.spyOn(FamilyMember, 'findAll').mockResolvedValue([] as never);
 });
 
 describe('leaveFamilyGroup', () => {

@@ -65,6 +65,7 @@ import {
 } from '../../services/mealDiary.service.ts';
 import {
   MealDiarySyncValidationError,
+  parseMealDiarySyncSlots,
   resolveMealDiarySync,
   syncMealDiarySlots,
 } from '../../services/mealDiarySync.service.ts';
@@ -267,5 +268,22 @@ describe('mealDiary.controller', () => {
     const missing = mockResponse();
     await syncDailyMealsForFamilyGroup(mockRequest({ family_group_id: '10' }, {}), missing);
     expect(missing.status).toHaveBeenCalledWith(400);
+  });
+
+  it('returns 400 with the eater_ids message for invalid eater_ids on sync', async () => {
+    const message = 'eater_ids must be null or an array of up to 12 profile ids';
+    vi.mocked(parseMealDiarySyncSlots).mockImplementationOnce(() => {
+      throw new MealDiarySyncValidationError(message);
+    });
+    const res = mockResponse();
+
+    await syncDailyMealsForFamilyGroup(mockRequest({ family_group_id: '10' }, {
+      week_start_date: '2026-10-19',
+      slots: [{ day_of_week: 1, meal_slot_id: 9, eater_ids: 'everyone', baseline: { dish: null, recipe_id: null } }],
+    }), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ message });
+    expect(syncMealDiarySlots).not.toHaveBeenCalled();
   });
 });

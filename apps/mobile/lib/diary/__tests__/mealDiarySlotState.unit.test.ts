@@ -83,4 +83,35 @@ describe('meal diary slot state', () => {
     expect(merged.slots?.[0].dish).toBe('Eggs');
     expect(merged.breakfast).toBe('Eggs');
   });
+
+  it('overlays and realtime-merges pending eater_ids', () => {
+    const withEaters = { ...pending('Eggs'), eater_ids: [3] };
+    expect(overlayPendingSlots([day('Toast')], WEEK, [withEaters])[0].slots?.[0].eater_ids).toEqual([
+      3,
+    ]);
+    const merged = mergeRealtimeDailyMeal(
+      day('Eggs'),
+      { ...day('Server'), slots: [{ ...slot('Server'), eater_ids: null }] },
+      [withEaters],
+      WEEK
+    );
+    expect(merged.slots?.[0].eater_ids).toEqual([3]);
+    // A dish-only pending leaves the server's eaters alone.
+    const dishOnly = mergeRealtimeDailyMeal(
+      day('Eggs'),
+      { ...day('Server'), slots: [{ ...slot('Server'), eater_ids: [7] }] },
+      [pending('Eggs')],
+      WEEK
+    );
+    expect(dishOnly.slots?.[0].eater_ids).toEqual([7]);
+  });
+
+  it('applies local eaters and resets them when dish and recipe are cleared', () => {
+    const withEaters = applyLocalSlotValue([day('Toast')], WEEK, 1, 10, null, 'Toast', null, [3]);
+    expect(withEaters[0].slots?.[0].eater_ids).toEqual([3]);
+
+    const cleared = applyLocalSlotValue(withEaters, WEEK, 1, 10, 'breakfast', null, null);
+    expect(cleared[0].slots?.[0].eater_ids).toBeNull();
+  });
 });
+

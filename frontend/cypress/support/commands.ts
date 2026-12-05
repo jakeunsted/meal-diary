@@ -7,6 +7,7 @@ interface MockApiOptions {
   recipes?: Array<Record<string, any>>;
   recipeCategories?: Array<Record<string, any>>;
   familyProfiles?: Array<Record<string, any>>;
+  diaryEntries?: Array<Record<string, any>>;
 }
 
 interface LoginViaUiOptions {

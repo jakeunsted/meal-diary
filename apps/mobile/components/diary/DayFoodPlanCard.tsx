@@ -1,8 +1,10 @@
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { resolveEaters, servingsNeeded, type FamilyProfile } from '@meal-diary/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable } from 'react-native';
 
+import { DiaryEaterPicker } from '@/components/diary/DiaryEaterPicker';
 import { Box } from '@/components/ui/box';
 import { Button, ButtonText } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
@@ -28,7 +30,12 @@ interface DayFoodPlanCardProps {
   isPastDay?: boolean;
   readOnly?: boolean;
   onSetMeal?: (payload: SetMealPayload) => void;
-  onRecipePress?: (recipeId: number) => void;
+  onRecipePress?: (recipeId: number, serves: number | null) => void;
+  /** Who's in? Empty (flag off or not loaded) hides the picker and Serves line. */
+  profiles?: FamilyProfile[];
+  recipePortions?: Record<number, number | null>;
+  eatersEditable?: boolean;
+  onSetEaters?: (mealSlotId: number, eaterIds: number[] | null) => void;
 }
 
 interface MealRowProps {
@@ -104,6 +111,10 @@ export function DayFoodPlanCard({
   readOnly = false,
   onSetMeal,
   onRecipePress,
+  profiles = [],
+  recipePortions = {},
+  eatersEditable = false,
+  onSetEaters,
 }: DayFoodPlanCardProps) {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(!isPastDay);
@@ -124,6 +135,8 @@ export function DayFoodPlanCard({
           key: String(slot.meal_slot_id),
           label: slot.name,
           testIdPrefix: slot.legacy_key || `slot-${slot.meal_slot_id}`,
+          mealSlotId: slot.meal_slot_id as number | null,
+          eaterIds: slot.eater_ids ?? null,
           meal: {
             name: slot.dish || '',
             recipeId: slot.recipe_id,
@@ -140,6 +153,8 @@ export function DayFoodPlanCard({
         key: 'breakfast',
         label: t('diary.breakfast'),
         testIdPrefix: 'breakfast',
+        mealSlotId: null,
+        eaterIds: null,
         meal: breakfast,
         payload: { type: 'breakfast' as const, mealSlotId: null },
       },
@@ -147,6 +162,8 @@ export function DayFoodPlanCard({
         key: 'lunch',
         label: t('diary.lunch'),
         testIdPrefix: 'lunch',
+        mealSlotId: null,
+        eaterIds: null,
         meal: lunch,
         payload: { type: 'lunch' as const, mealSlotId: null },
       },
@@ -154,6 +171,8 @@ export function DayFoodPlanCard({
         key: 'dinner',
         label: t('diary.dinner'),
         testIdPrefix: 'dinner',
+        mealSlotId: null,
+        eaterIds: null,
         meal: dinner,
         payload: { type: 'dinner' as const, mealSlotId: null },
       },
@@ -181,17 +200,50 @@ export function DayFoodPlanCard({
 
       {isOpen ? (
         <Box className="bg-base px-6 pb-5 pt-2">
-          {displaySlots.map((slot) => (
-            <MealRow
-              key={slot.key}
-              label={slot.label}
-              meal={slot.meal}
-              readOnly={readOnly}
-              testIdPrefix={slot.testIdPrefix}
-              onSetMeal={onSetMeal ? () => onSetMeal(slot.payload) : undefined}
-              onRecipePress={onRecipePress}
-            />
-          ))}
+          {displaySlots.map((slot) => {
+            const showEaters =
+              Boolean(slot.meal?.name) && slot.mealSlotId != null && profiles.length >= 1;
+            const serves = profiles.length
+              ? servingsNeeded(resolveEaters(slot.eaterIds, profiles))
+              : null;
+            const recipeId = slot.meal?.recipeId ?? null;
+            const portions = recipeId ? (recipePortions[recipeId] ?? null) : null;
+            return (
+              <Box key={slot.key}>
+                <MealRow
+                  label={slot.label}
+                  meal={slot.meal}
+                  readOnly={readOnly}
+                  testIdPrefix={slot.testIdPrefix}
+                  onSetMeal={onSetMeal ? () => onSetMeal(slot.payload) : undefined}
+                  onRecipePress={
+                    onRecipePress
+                      ? (id) => onRecipePress(id, serves && serves > 0 ? serves : null)
+                      : undefined
+                  }
+                />
+                {showEaters ? (
+                  <Box className="mb-3 items-end gap-1">
+                    {profiles.length >= 2 ? (
+                      <DiaryEaterPicker
+                        profiles={profiles}
+                        eaterIds={slot.eaterIds}
+                        slotName={slot.label}
+                        editable={eatersEditable && Boolean(onSetEaters)}
+                        onChange={(ids) => onSetEaters?.(slot.mealSlotId!, ids)}
+                        testID={`${slot.testIdPrefix}-eaters`}
+                      />
+                    ) : null}
+                    <Text className="text-ice/70 text-xs" testID={`${slot.testIdPrefix}-serves`}>
+                      {portions
+                        ? t('whosIn.servesWithRecipe', { serves, portions })
+                        : t('whosIn.serves', { serves })}
+                    </Text>
+                  </Box>
+                ) : null}
+              </Box>
+            );
+          })}
         </Box>
       ) : null}
     </Box>

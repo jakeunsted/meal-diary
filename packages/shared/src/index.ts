@@ -166,8 +166,11 @@ export { OFFLINE_REQUEST_TIMEOUT_MS } from './network.ts';
 export { resolveStaleFetch } from './staleFetch.ts';
 
 export {
+  mealDiarySlotValuesEqual,
   mealDiarySlotValuesMatch,
   normalizeMealDiaryDish,
+  normalizeMealDiaryEaterIds,
+  toggleMealDiaryEater,
 } from './mealDiary/sync.ts';
 
 export {

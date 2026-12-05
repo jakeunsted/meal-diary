@@ -3,6 +3,7 @@ import {
   FamilyGroup,
   MealDiary,
   DailyMeal,
+  DailyMealEntry,
   ShoppingList,
   ShoppingListItem,
   Recipe,
@@ -93,7 +94,7 @@ export const exportUserData = async (userId: number): Promise<UserDataExport> =>
 
     const mealDiaryRows = await MealDiary.findAll({
       where: { family_group_id: familyGroupId },
-      include: [{ model: DailyMeal }],
+      include: [{ model: DailyMeal, include: [{ model: DailyMealEntry, as: 'entries' }] }],
       order: [['week_start_date', 'ASC']],
     });
     mealDiaries = mealDiaryRows.map((d) => d.toJSON() as Record<string, any>);

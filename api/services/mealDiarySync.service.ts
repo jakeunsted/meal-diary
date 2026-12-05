@@ -1,6 +1,7 @@
 import {
   mealDiarySlotValuesMatch,
   normalizeMealDiaryDish,
+  normalizeMealDiaryEaterIds,
   type MealDiaryResolveSlot,
   type MealDiarySlotValue,
   type MealDiarySyncResult,
@@ -12,6 +13,7 @@ import sequelize from '../db/models/index.ts';
 import {
   DailyMeal,
   DailyMealEntry,
+  FamilyMember,
   MealDiary,
   Recipe,
 } from '../db/models/associations.ts';
@@ -23,6 +25,9 @@ import {
 } from './mealSlots.service.ts';
 
 const MAX_MEAL_DISH_LENGTH = 200;
+const MAX_EATER_IDS = 12;
+export const INVALID_EATER_IDS_MESSAGE =
+  'eater_ids must be null or an array of up to 12 profile ids';
 
 export class MealDiarySyncValidationError extends Error {
   constructor(message: string) {
@@ -61,6 +66,8 @@ interface ChangeSlot {
   meal_slot_id: number;
   dish: string | null;
   recipe_id: number | null;
+  /** Absent = unchanged (older clients). */
+  eater_ids?: number[] | null;
   baseline: MealDiarySlotValue;
   reference: MealDiarySlotValue;
 }
@@ -70,12 +77,41 @@ interface DayLock {
   entries: Map<number, MealDiarySlotValue>;
 }
 
+/** Adds eater_ids only when the key was sent, so older clients' payloads stay eater-free. */
+const withEaterIds = <T extends object>(
+  value: T,
+  eaterIds: number[] | null | undefined
+): T & { eater_ids?: number[] | null } =>
+  eaterIds === undefined ? value : { ...value, eater_ids: normalizeMealDiaryEaterIds(eaterIds) };
+
 const normalizeMealDiarySlotValue = (
   value: MealDiarySlotValue
-): MealDiarySlotValue => ({
-  dish: normalizeMealDiaryDish(value.dish),
-  recipe_id: value.recipe_id ?? null,
-});
+): MealDiarySlotValue =>
+  withEaterIds(
+    {
+      dish: normalizeMealDiaryDish(value.dish),
+      recipe_id: value.recipe_id ?? null,
+    },
+    value.eater_ids
+  );
+
+const parseEaterIds = (value: unknown): number[] | null | undefined => {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value === null) {
+    return null;
+  }
+  if (
+    !Array.isArray(value) ||
+    value.length === 0 ||
+    value.length > MAX_EATER_IDS ||
+    !value.every((id) => typeof id === 'number' && Number.isInteger(id) && id > 0)
+  ) {
+    throw new MealDiarySyncValidationError(INVALID_EATER_IDS_MESSAGE);
+  }
+  return normalizeMealDiaryEaterIds(value as number[]);
+};
 
 const parseRecipeId = (value: unknown): number | null => {
   if (value == null) {
@@ -140,10 +176,13 @@ const parseSlotValue = (value: unknown, label: string): MealDiarySlotValue => {
     throw new MealDiarySyncValidationError(`${label} is required`);
   }
   const record = value as Record<string, unknown>;
-  return {
-    dish: parseDish(record.dish),
-    recipe_id: parseRecipeId(record.recipe_id),
-  };
+  return withEaterIds(
+    {
+      dish: parseDish(record.dish),
+      recipe_id: parseRecipeId(record.recipe_id),
+    },
+    parseEaterIds(record.eater_ids)
+  );
 };
 
 const parseChangeRecord = (value: unknown, invalidMessage: string): ChangeSlot => {
@@ -152,14 +191,17 @@ const parseChangeRecord = (value: unknown, invalidMessage: string): ChangeSlot =
   }
   const record = value as Record<string, unknown>;
   const baseline = parseSlotValue(record.baseline, 'baseline');
-  return {
-    day_of_week: parseDayOfWeek(record.day_of_week),
-    meal_slot_id: parseMealSlotId(record.meal_slot_id),
-    dish: parseDish(record.dish),
-    recipe_id: parseRecipeId(record.recipe_id),
-    baseline,
-    reference: baseline,
-  };
+  return withEaterIds(
+    {
+      day_of_week: parseDayOfWeek(record.day_of_week),
+      meal_slot_id: parseMealSlotId(record.meal_slot_id),
+      dish: parseDish(record.dish),
+      recipe_id: parseRecipeId(record.recipe_id),
+      baseline,
+      reference: baseline,
+    },
+    parseEaterIds(record.eater_ids)
+  );
 };
 
 export const parseMealDiarySyncSlots = (slots: unknown): MealDiarySyncSlot[] => {
@@ -169,13 +211,16 @@ export const parseMealDiarySyncSlots = (slots: unknown): MealDiarySyncSlot[] => 
 
   return slots.map((slot) => {
     const change = parseChangeRecord(slot, 'Invalid slot');
-    return {
-      day_of_week: change.day_of_week,
-      meal_slot_id: change.meal_slot_id,
-      baseline: change.baseline,
-      dish: change.dish,
-      recipe_id: change.recipe_id,
-    };
+    return withEaterIds(
+      {
+        day_of_week: change.day_of_week,
+        meal_slot_id: change.meal_slot_id,
+        baseline: change.baseline,
+        dish: change.dish,
+        recipe_id: change.recipe_id,
+      },
+      change.eater_ids
+    );
   });
 };
 
@@ -189,14 +234,17 @@ export const parseMealDiaryResolveSlots = (
   return keepMine.map((slot) => {
     const change = parseChangeRecord(slot, 'Invalid keep_mine slot');
     const record = slot as Record<string, unknown>;
-    return {
-      day_of_week: change.day_of_week,
-      meal_slot_id: change.meal_slot_id,
-      dish: change.dish,
-      recipe_id: change.recipe_id,
-      expected: parseSlotValue(record.expected, 'expected'),
-      baseline: change.baseline,
-    };
+    return withEaterIds(
+      {
+        day_of_week: change.day_of_week,
+        meal_slot_id: change.meal_slot_id,
+        dish: change.dish,
+        recipe_id: change.recipe_id,
+        expected: parseSlotValue(record.expected, 'expected'),
+        baseline: change.baseline,
+      },
+      change.eater_ids
+    );
   });
 };
 
@@ -246,6 +294,7 @@ const lockDiaryDay = async (
     entries.set(row.dataValues.meal_slot_id, {
       dish: normalizeMealDiaryDish(row.dataValues.dish),
       recipe_id: row.dataValues.recipe_id ?? null,
+      eater_ids: normalizeMealDiaryEaterIds(row.dataValues.eater_ids),
     });
   }
 
@@ -297,6 +346,19 @@ const applyMealDiaryChanges = async (
       }
     }
 
+    // Eater ids must be profiles in this group; loaded only when someone sends a list.
+    const familyProfileIds = new Set<number>();
+    if (changes.some((slot) => Array.isArray(slot.eater_ids))) {
+      const profiles = await FamilyMember.findAll({
+        where: { family_group_id: familyGroupId },
+        attributes: ['id'],
+        transaction,
+      });
+      for (const profile of profiles) {
+        familyProfileIds.add(profile.dataValues.id);
+      }
+    }
+
     const [mealDiary] = await MealDiary.findOrCreate({
       where: {
         family_group_id: familyGroupId,
@@ -337,14 +399,22 @@ const applyMealDiaryChanges = async (
         throw new Error('Daily meal not found for this week');
       }
 
-      const server = dayLock.entries.get(slot.meal_slot_id) ?? {
+      const server: MealDiarySlotValue = dayLock.entries.get(slot.meal_slot_id) ?? {
         dish: null,
         recipe_id: null,
+        eater_ids: null,
       };
-      const yours: MealDiarySlotValue = {
-        dish: normalizeMealDiaryDish(slot.dish),
-        recipe_id: slot.recipe_id ?? null,
-      };
+      const yoursDish = normalizeMealDiaryDish(slot.dish);
+      const yoursRecipeId = slot.recipe_id ?? null;
+      const yoursHasContent = yoursDish !== null || yoursRecipeId !== null;
+      const yours: MealDiarySlotValue = withEaterIds(
+        { dish: yoursDish, recipe_id: yoursRecipeId },
+        slot.eater_ids === undefined
+          ? undefined
+          : yoursHasContent
+            ? (slot.eater_ids ?? []).filter((id) => familyProfileIds.has(id))
+            : null
+      );
       const baseline = normalizeMealDiarySlotValue(slot.baseline);
 
       if (mealDiarySlotValuesMatch(yours, server)) {
@@ -361,11 +431,21 @@ const applyMealDiaryChanges = async (
               meal_slot_id: slot.meal_slot_id,
               dish: yours.dish,
               recipe_id: yours.recipe_id,
+              eater_ids: yours.eater_ids,
             },
           ],
           transaction
         );
-        dayLock.entries.set(slot.meal_slot_id, yours);
+        // Mirror what applySlotDishUpdates stored: eaters reset when the slot ends up empty.
+        dayLock.entries.set(slot.meal_slot_id, {
+          dish: yours.dish,
+          recipe_id: yours.recipe_id,
+          eater_ids: !yoursHasContent
+            ? null
+            : yours.eater_ids !== undefined
+              ? yours.eater_ids
+              : (server.eater_ids ?? null),
+        });
         const mealTypes = mealTypesByDay.get(slot.day_of_week) ?? [];
         mealTypes.push(active.legacy_key ?? `slot_${active.id}`);
         mealTypesByDay.set(slot.day_of_week, mealTypes);
@@ -394,14 +474,17 @@ const applyMealDiaryChanges = async (
 
 const toChangeSlot = (slot: MealDiarySyncSlot): ChangeSlot => {
   const baseline = normalizeMealDiarySlotValue(slot.baseline);
-  return {
-    day_of_week: slot.day_of_week,
-    meal_slot_id: slot.meal_slot_id,
-    dish: normalizeMealDiaryDish(slot.dish),
-    recipe_id: slot.recipe_id ?? null,
-    baseline,
-    reference: baseline,
-  };
+  return withEaterIds(
+    {
+      day_of_week: slot.day_of_week,
+      meal_slot_id: slot.meal_slot_id,
+      dish: normalizeMealDiaryDish(slot.dish),
+      recipe_id: slot.recipe_id ?? null,
+      baseline,
+      reference: baseline,
+    },
+    slot.eater_ids
+  );
 };
 
 export const syncMealDiarySlots = async (
@@ -421,12 +504,17 @@ export const resolveMealDiarySync = async (
     input.familyGroupId,
     input.userId,
     input.weekStartDate,
-    input.keepMine.map((slot) => ({
-      day_of_week: slot.day_of_week,
-      meal_slot_id: slot.meal_slot_id,
-      dish: normalizeMealDiaryDish(slot.dish),
-      recipe_id: slot.recipe_id ?? null,
-      baseline: normalizeMealDiarySlotValue(slot.baseline),
-      reference: normalizeMealDiarySlotValue(slot.expected),
-    }))
+    input.keepMine.map((slot) =>
+      withEaterIds(
+        {
+          day_of_week: slot.day_of_week,
+          meal_slot_id: slot.meal_slot_id,
+          dish: normalizeMealDiaryDish(slot.dish),
+          recipe_id: slot.recipe_id ?? null,
+          baseline: normalizeMealDiarySlotValue(slot.baseline),
+          reference: normalizeMealDiarySlotValue(slot.expected),
+        },
+        slot.eater_ids
+      )
+    )
   );
