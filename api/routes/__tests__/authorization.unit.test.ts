@@ -45,6 +45,20 @@ vi.mock('../../services/familyGroup.service.ts', () => ({
   deleteFamilyGroup: vi.fn(),
 }));
 
+vi.mock('../../services/familyMember.service.ts', () => ({
+  listFamilyProfiles: vi.fn().mockResolvedValue([]),
+  createFamilyProfile: vi.fn(),
+  updateFamilyProfile: vi.fn(),
+  deleteFamilyProfile: vi.fn(),
+  ensureAccountProfile: vi.fn().mockResolvedValue({ profile: {}, created: true }),
+  deleteUserProfiles: vi.fn().mockResolvedValue(0),
+  FamilyProfileValidationError: class extends Error {},
+  FamilyProfileLimitError: class extends Error {},
+  FamilyProfileNotFoundError: class extends Error {},
+  FamilyProfileLinkedError: class extends Error {},
+  FamilyProfileDietarySelfOnlyError: class extends Error {},
+}));
+
 vi.mock('../../services/mealDiary.service.ts', () => ({
   createNewWeeklyMeals: vi.fn(),
   getWeeklyMeals: vi.fn(),
@@ -95,6 +109,7 @@ import * as DataExportService from '../../services/dataExport.service.ts';
 import * as FamilyGroupService from '../../services/familyGroup.service.ts';
 import * as RecipeService from '../../services/recipe.service.ts';
 import * as ShoppingListService from '../../services/shoppingList.service.ts';
+import * as FamilyMemberService from '../../services/familyMember.service.ts';
 import userRoutes from '../userRoutes.routes.ts';
 import familyGroupRoutes from '../familyGroups.routes.ts';
 import mealDiaryRoutes from '../mealDiary.routes.ts';
@@ -345,6 +360,34 @@ describe('family group routes authorization', () => {
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'New family', created_by: 1 })
     );
+  });
+});
+
+describe('family profile routes authorization', () => {
+  it("non-member cannot list, create, update or delete another family's profiles", async () => {
+    const responses = await Promise.all([
+      request(app).get('/family-groups/2/members-profiles').set(auth),
+      request(app).post('/family-groups/2/members-profiles').set(auth).send({ display_name: 'Ava', age_band: 'child' }),
+      request(app).patch('/family-groups/2/members-profiles/3').set(auth).send({ portion: 1 }),
+      request(app).delete('/family-groups/2/members-profiles/3').set(auth),
+    ]);
+
+    responses.forEach((res) => {
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual({ message: 'Forbidden' });
+    });
+    expect(FamilyMemberService.listFamilyProfiles).not.toHaveBeenCalled();
+    expect(FamilyMemberService.createFamilyProfile).not.toHaveBeenCalled();
+    expect(FamilyMemberService.updateFamilyProfile).not.toHaveBeenCalled();
+    expect(FamilyMemberService.deleteFamilyProfile).not.toHaveBeenCalled();
+  });
+
+  it('member can list their own family profiles', async () => {
+    const res = await request(app).get('/family-groups/1/members-profiles').set(auth);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ profiles: [] });
+    expect(FamilyMemberService.listFamilyProfiles).toHaveBeenCalledWith(1);
   });
 });
 

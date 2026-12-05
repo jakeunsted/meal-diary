@@ -13,7 +13,9 @@ import {
   Recipe,
   RecipeIngredient,
   Subscription,
+  FamilyMember,
 } from '../db/models/associations.ts';
+import { deleteUserProfiles } from './familyMember.service.ts';
 
 /**
  * Delete a family group and every row scoped to it, inside the given
@@ -79,6 +81,9 @@ export const deleteFamilyGroupData = async (
 
   await Subscription.destroy({ where: { family_group_id: familyGroupId }, transaction });
 
+  // Family profiles (incl. allergies and diets) go with the group.
+  await FamilyMember.destroy({ where: { family_group_id: familyGroupId }, transaction });
+
   await User.update(
     { family_group_id: null },
     { where: { family_group_id: familyGroupId }, transaction }
@@ -105,10 +110,15 @@ export const leaveFamilyGroup = async (
     throw new Error('The family owner cannot leave. Transfer ownership or delete the family first');
   }
 
-  await User.update(
-    { family_group_id: null },
-    { where: { id: userId, family_group_id: familyGroupId } }
-  );
+  // UK GDPR: the leaver's own profile is deleted (never unlinked) in the same
+  // transaction, so a failure can't leave their personal data behind.
+  await sequelize.transaction(async (transaction) => {
+    await User.update(
+      { family_group_id: null },
+      { where: { id: userId, family_group_id: familyGroupId }, transaction }
+    );
+    await deleteUserProfiles(userId, transaction);
+  });
 };
 
 /**

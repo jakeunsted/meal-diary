@@ -1,3 +1,5 @@
+import { FEATURE_FLAGS } from '@meal-diary/shared';
+import { useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -8,6 +10,7 @@ import { TourTarget } from '@/components/onboarding/TourTarget';
 import { AccountCard } from '@/components/profile/AccountCard';
 import { FamilyDetailsCard } from '@/components/profile/FamilyDetailsCard';
 import { FamilyMembersCard } from '@/components/profile/FamilyMembersCard';
+import { FamilyProfilesCard } from '@/components/profile/FamilyProfilesCard';
 import { FamilySettingsCard } from '@/components/profile/FamilySettingsCard';
 import { InviteModal } from '@/components/profile/InviteModal';
 import { ProfileHeader } from '@/components/profile/ProfileHeader';
@@ -15,6 +18,8 @@ import { LegalLinks } from '@/components/legal/LegalLinks';
 import { SubscriptionCard } from '@/components/subscription/SubscriptionCard';
 import { Box } from '@/components/ui/box';
 import { captureEvent } from '@/lib/analytics/posthog';
+import { useFeatureFlag } from '@/lib/feature-flags/useFeatureFlag';
+import { familyProfileKeys } from '@/lib/queries/familyProfiles';
 import { useProductTourVisible } from '@/lib/onboarding/productTour';
 import {
   measureTourTarget,
@@ -50,6 +55,8 @@ export default function ProfileScreen() {
   const scrollRef = useRef<ScrollView>(null);
   const [isInviteModalVisible, setIsInviteModalVisible] = useState(false);
   const tourVisible = useProductTourVisible();
+  const queryClient = useQueryClient();
+  const familyProfilesEnabled = useFeatureFlag(FEATURE_FLAGS.familyProfiles);
 
   const userQuery = useCurrentUser();
   const familyGroupId = userQuery.data?.family_group_id;
@@ -85,6 +92,9 @@ export default function ProfileScreen() {
     void familyGroupQuery.refetch();
     void membersQuery.refetch();
     void entitlementsQuery.refetch();
+    if (familyGroupId && familyProfilesEnabled) {
+      void queryClient.invalidateQueries({ queryKey: familyProfileKeys.family(familyGroupId) });
+    }
   };
 
   const handleAddFamilyMember = () => {
@@ -177,6 +187,10 @@ export default function ProfileScreen() {
             onAddFamilyMember={handleAddFamilyMember}
           />
         </TourTarget>
+
+        {familyProfilesEnabled && familyGroupId ? (
+          <FamilyProfilesCard familyGroupId={familyGroupId} currentUserId={userQuery.data?.id} />
+        ) : null}
 
         <FamilySettingsCard
           familyGroup={familyGroupQuery.data}

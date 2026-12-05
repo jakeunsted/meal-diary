@@ -37,7 +37,7 @@ export interface SupportPage {
 export const privacyPage: PrivacyPage = {
   intro:
     'This policy explains what personal data Meal Diary collects, why we collect it, and the rights you have over it. It applies to the Meal Diary apps and the website at mealdiary.co.uk.',
-  lastUpdated: 'October 2026',
+  lastUpdated: 'December 2026',
   sections: [
     {
       title: 'Who we are',
@@ -52,6 +52,7 @@ export const privacyPage: PrivacyPage = {
         'Account data: your username, email address, first and last name, a hashed password (never your plain-text password), and an optional avatar.',
         'If you sign in with Google, we receive your name, email address, and profile picture from Google instead of a password.',
         'Content you create: meal plans, recipes, shopping lists, and the family group you belong to.',
+        'Family profiles: a name, age band, portion size, allergies, diets, and dislikes for each person your family cooks for. This includes account holders and people without an account, such as children, whose profiles are added by family members.',
         'Subscription and billing data: plan type, subscription status, trial dates, and identifiers from our payment providers. We do not store full card numbers on our servers.',
         'Usage data (only if you consent to analytics): pages viewed, features used, and a user identifier. On the mobile app this can include a recording of the screens you visit. See the Analytics section below.',
       ],
@@ -60,6 +61,8 @@ export const privacyPage: PrivacyPage = {
       title: 'How and why we use your data',
       body: [
         'To provide the service — creating your account, showing your meal diary, and sharing content with your family group. Legal basis: performance of a contract.',
+        'To plan meals around the people in your family — portion sizes, dislikes, and other family profile details. Legal basis: performance of a contract.',
+        "Allergies and diets in family profiles can reveal health information, which is special category data. We process it only on the basis of your explicit consent (UK GDPR Article 9(2)(a)). Consent is given when the allergies or diets are saved, by the person themselves or, for a child, by their parent or guardian. You can withdraw consent at any time by removing the allergies and diets from the profile or by deleting the profile.",
         'To manage free and paid plans, trials, payments, renewals, and support requests. Legal basis: performance of a contract.',
         'To keep the service secure — authenticating you and preventing abuse. Legal basis: legitimate interests.',
         'To understand how the app is used and improve it — only if you opt in to analytics. Legal basis: consent, which you can withdraw at any time.',
@@ -69,6 +72,7 @@ export const privacyPage: PrivacyPage = {
       title: 'Family sharing',
       body: [
         'Meal Diary is built around shared family groups. Meal plans, recipes, and shopping lists you create are visible to the other members of your family group, along with your name and avatar.',
+        'Family profiles, including allergies, diets, and dislikes, are visible to everyone in the family group. Only an account holder can change the allergies and diets on their own profile.',
         'If you leave a family group, content you contributed may remain available to the remaining members. You can ask us to remove it by contacting support.',
       ],
     },
@@ -93,6 +97,7 @@ export const privacyPage: PrivacyPage = {
       title: 'How long we keep your data',
       body: [
         'We keep your account data for as long as your account exists. When you delete your account, your personal data is removed from our live systems promptly and from backups within 30 days.',
+        'Your own family profile is deleted when you leave the family group or delete your account. All family profiles are deleted when the family group is deleted.',
         'Shared family content may be retained for the remaining members of your group, with your personal identifiers removed.',
         'Billing records may be retained longer where we need them for tax, accounting, or dispute resolution.',
       ],
@@ -101,6 +106,7 @@ export const privacyPage: PrivacyPage = {
       title: 'Your rights',
       body: [
         'You have the right to access, correct, export, and delete your personal data, to restrict or object to processing, and to withdraw consent.',
+        'Family profiles are included in the data export, and family members can correct or delete them at any time.',
         `You can delete your account and download your data from your profile settings, or contact us at ${SUPPORT_EMAIL} to exercise any of these rights.`,
       ],
     },

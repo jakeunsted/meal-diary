@@ -91,6 +91,7 @@ export {
   scaleQuantity,
   servingsNeeded,
   suggestAllergens,
+  validateFamilyProfileInput,
 } from './dietary/index.ts';
 
 export type {
@@ -99,6 +100,13 @@ export type {
   DietaryEater,
   DietaryRecipe,
   EaterClash,
+  FamilyProfile,
+  FamilyProfileErrorCode,
+  FamilyProfileField,
+  FamilyProfileFieldError,
+  FamilyProfileValidationOptions,
+  FamilyProfileValidationResult,
+  FamilyProfileValues,
   UkAllergen,
 } from './dietary/index.ts';
 
