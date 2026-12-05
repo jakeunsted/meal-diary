@@ -24,6 +24,10 @@ const handleRecipeWriteError = (error: unknown, res: Response): boolean => {
     res.status(400).json({ code: error.code, message: error.message });
     return true;
   }
+  if (error instanceof recipeService.RecipeDietaryValidationError) {
+    res.status(400).json({ code: error.code, message: error.message, errors: error.errors });
+    return true;
+  }
   return false;
 };
 
@@ -88,7 +92,7 @@ export const getRecipeById = async (req: Request, res: Response) => {
  */
 export const createRecipe = async (req: Request, res: Response) => {
   try {
-    const { family_group_id, name, description, instructions, portions, ingredients, category_ids } = req.body;
+    const { family_group_id, name, description, instructions, portions, ingredients, category_ids, allergens, diets } = req.body;
     const user = req.user as User;
 
     if (!family_group_id || !name) {
@@ -120,6 +124,8 @@ export const createRecipe = async (req: Request, res: Response) => {
       portions,
       ingredients,
       category_ids,
+      allergens,
+      diets,
     });
 
     return res.status(201).json(recipe);
@@ -191,7 +197,7 @@ export const importRecipeFromUrl = async (req: Request, res: Response) => {
 export const updateRecipe = async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { name, description, instructions, portions, ingredients, category_ids } = req.body;
+    const { name, description, instructions, portions, ingredients, category_ids, allergens, diets } = req.body;
     const user = req.user as User | undefined;
 
     if (!id) {
@@ -215,6 +221,8 @@ export const updateRecipe = async (req: Request, res: Response) => {
       portions,
       ingredients,
       category_ids,
+      allergens,
+      diets,
     }, user.dataValues.id);
 
     return res.status(200).json(recipe);

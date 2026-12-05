@@ -71,6 +71,29 @@
         <span class="loading loading-spinner loading-sm text-primary" data-testid="recipes-refreshing"></span>
       </div>
 
+      <div v-if="allergenTagsEnabled" class="mb-3">
+        <label class="label cursor-pointer justify-start gap-3 whitespace-normal">
+          <input
+            :checked="safeActive"
+            type="checkbox"
+            class="toggle toggle-primary"
+            data-testid="recipes-safe-filter"
+            :disabled="!familyStore.profilesLoaded"
+            @change="safeOnly = $event.target.checked"
+            aria-describedby="recipes-safe-filter-hint"
+          />
+          <span :class="!familyStore.profilesLoaded ? 'text-base-content/50' : 'text-base-content'">
+            {{ $t('recipeDietary.safeFilter') }}
+          </span>
+        </label>
+        <p id="recipes-safe-filter-hint" class="text-xs text-base-content/70">
+          {{ $t('recipeDietary.safeFilterHint') }}
+        </p>
+        <p v-if="familyStore.profilesError" class="text-sm text-base-content/70" data-testid="recipes-safe-filter-failed">
+          {{ $t('recipeDietary.profilesFailed') }}
+        </p>
+      </div>
+
       <RecipeCategoryTabs
         v-model="selectedFilter"
         :categories="recipeStore.categories"
@@ -89,6 +112,10 @@
 
       <div v-else-if="emptyCategoryMessage" class="text-center py-12">
         <p class="text-lg font-medium">{{ emptyCategoryMessage }}</p>
+      </div>
+
+      <div v-else-if="safeActive && recipes.length === 0 && !searchQuery.trim()" class="text-center py-12" data-testid="recipes-safe-empty">
+        <p class="text-lg font-medium">{{ $t('recipeDietary.safeFilterEmpty') }}</p>
       </div>
 
       <div v-else-if="recipes.length === 0" class="text-center py-12">
@@ -126,11 +153,14 @@ definePageMeta({
 });
 
 import {
+  FEATURE_FLAGS,
   countRecipesForCategoryTabs,
+  isRecipeSafeForEveryone,
   recipeMatchesCategoryFilter,
 } from '@meal-diary/shared';
 import { useRecipeStore } from '~/stores/recipe';
 import { useUserStore } from '~/stores/user';
+import { useFamilyStore } from '~/stores/family';
 import RecipeCard from '~/components/recipe/RecipeCard.vue';
 import RecipeCategoryManager from '~/components/recipe/RecipeCategoryManager.vue';
 import RecipeCategoryTabs from '~/components/recipe/RecipeCategoryTabs.vue';
@@ -154,6 +184,31 @@ const isCategoryManagerOpen = ref(false);
 const categoryManagerDialog = ref(null);
 const selectedFilter = ref({ kind: 'all' });
 const canCreateRecipe = hasFeature('recipes');
+const familyStore = useFamilyStore();
+const { enabled: allergenTagsEnabled } = useFeatureFlag(FEATURE_FLAGS.allergenTags);
+// Page state only; never persisted
+const safeOnly = ref(false);
+// Never filter against a missing family: off until profiles have loaded
+const safeActive = computed(() => allergenTagsEnabled.value && safeOnly.value && familyStore.profilesLoaded);
+// A failed profile load turns the filter off, so it can't silently come back on a later reload
+watch(() => familyStore.profilesError, (failed) => {
+  if (failed) safeOnly.value = false;
+});
+// Kept apart from `recipes` so search keystrokes don't rerun the clash checks
+const safeRecipeIds = computed(() =>
+  safeActive.value
+    ? new Set(recipeStore.recipes.filter((recipe) => isRecipeSafeForEveryone(recipe, familyStore.profiles)).map((recipe) => recipe.id))
+    : null
+);
+
+// ponytail: refetches on each visit so clashes see other members' edits; the last list stays usable meanwhile.
+watch(
+  [allergenTagsEnabled, () => userStore.user?.family_group_id],
+  ([enabled, familyGroupId]) => {
+    if (enabled && familyGroupId) void familyStore.fetchProfiles();
+  },
+  { immediate: true }
+);
 
 const recipeUsageLabel = computed(() => {
   const usage = entitlements.value?.usage.recipeCount ?? 0;
@@ -230,7 +285,8 @@ const recipes = computed(() => {
       { categories: recipe.categories ?? [] },
       selectedFilter.value
     );
-    return matchesName && matchesCategory;
+    const matchesSafe = !safeRecipeIds.value || safeRecipeIds.value.has(recipe.id);
+    return matchesName && matchesCategory && matchesSafe;
   });
 });
 

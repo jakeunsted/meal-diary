@@ -90,3 +90,35 @@ export function suggestAllergens(ingredientNames: readonly string[]): UkAllergen
 
   return UK_ALLERGENS.filter((allergen) => found.has(allergen));
 }
+
+/** Manual ticks plus any suggestion the person hasn't unticked, in UK_ALLERGENS order. */
+export function mergeSuggestedAllergens(
+  current: readonly UkAllergen[],
+  suggested: readonly UkAllergen[],
+  dismissed: readonly UkAllergen[],
+): UkAllergen[] {
+  const keep = new Set<UkAllergen>(current);
+  const skip = new Set<UkAllergen>(dismissed);
+  suggested.forEach((allergen) => {
+    if (!skip.has(allergen)) keep.add(allergen);
+  });
+  return UK_ALLERGENS.filter((allergen) => keep.has(allergen));
+}
+
+/** Properties for the `recipe_tags_saved` event (web and mobile). Accepted suggestions count only in suggest mode. */
+export function recipeTagsSavedProperties(
+  formData: { allergens?: readonly string[]; diets?: readonly string[]; ingredients?: readonly { name: string }[] },
+  suggestMode: boolean,
+  source: 'create' | 'edit'
+) {
+  const allergens = formData.allergens ?? [];
+  const suggested = new Set<string>(
+    suggestMode ? suggestAllergens((formData.ingredients ?? []).map((ingredient) => ingredient.name)) : []
+  );
+  return {
+    allergen_count: allergens.length,
+    diet_count: formData.diets?.length ?? 0,
+    accepted_suggestions: allergens.filter((allergen) => suggested.has(allergen)).length,
+    source,
+  };
+}

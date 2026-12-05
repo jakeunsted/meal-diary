@@ -1,4 +1,5 @@
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { FEATURE_FLAGS } from '@meal-diary/shared';
 import { useLocalSearchParams, usePathname, useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddRecipeToShoppingListModal } from '@/components/recipe/AddRecipeToShoppingListModal';
+import { RecipeDietarySummary } from '@/components/recipe/RecipeDietarySummary';
 import { RecipeSyncStatusBanner } from '@/components/recipe/RecipeSyncReview';
 import { DeleteRecipeModal } from '@/components/recipe/DeleteRecipeModal';
 import { Box } from '@/components/ui/box';
@@ -25,6 +27,8 @@ import { isNetworkError } from '@/lib/auth/httpError';
 import { getEntitlementFeatureFromError } from '@/lib/entitlements/entitlementErrors';
 import { usePaywallStore } from '@/lib/entitlements/paywallStore';
 import { useRecipeEntitlements } from '@/lib/entitlements/useRecipeEntitlements';
+import { useFeatureFlag } from '@/lib/feature-flags/useFeatureFlag';
+import { useFamilyProfiles } from '@/lib/queries/familyProfiles';
 import { buildShoppingListItemsFromRecipe, formatIngredientDisplayLine } from '@/lib/recipe/buildShoppingListItemsFromRecipe';
 import { useCurrentUser, useEntitlements } from '@/lib/queries/profile';
 import { useDeleteRecipe, useRecipe } from '@/lib/queries/recipes';
@@ -59,6 +63,8 @@ export default function RecipeDetailScreen() {
   const entitlementsQuery = useEntitlements(familyGroupId);
   const recipeEntitlements = useRecipeEntitlements(entitlementsQuery.data);
   const recipeQuery = useRecipe(parsedRecipeId);
+  const allergenTagsEnabled = useFeatureFlag(FEATURE_FLAGS.allergenTags);
+  const profilesQuery = useFamilyProfiles(allergenTagsEnabled ? familyGroupId : undefined);
   const deleteRecipeMutation = useDeleteRecipe();
   const bulkAddShoppingListItemsMutation = useBulkAddShoppingListItems();
   const openPaywall = usePaywallStore((state) => state.openPaywall);
@@ -81,7 +87,11 @@ export default function RecipeDetailScreen() {
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      await Promise.all([recipeQuery.refetch(), entitlementsQuery.refetch()]);
+      await Promise.all([
+        recipeQuery.refetch(),
+        entitlementsQuery.refetch(),
+        allergenTagsEnabled && familyGroupId ? profilesQuery.refetch() : null,
+      ]);
     } finally {
       setIsRefreshing(false);
     }
@@ -279,6 +289,15 @@ export default function RecipeDetailScreen() {
                   {recipe.portions} {t('recipeForm.portionsLabel')}
                 </Text>
               </View>
+            ) : null}
+
+            {allergenTagsEnabled ? (
+              <RecipeDietarySummary
+                recipe={recipe}
+                profiles={profilesQuery.data}
+                profilesError={profilesQuery.isError}
+                onReview={handleEdit}
+              />
             ) : null}
 
             {recipe.ingredients && recipe.ingredients.length > 0 ? (

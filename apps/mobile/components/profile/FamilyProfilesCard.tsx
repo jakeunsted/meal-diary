@@ -15,26 +15,13 @@ import { DialogModal, DialogPanel } from '@/components/ui/DialogModal';
 import { Box } from '@/components/ui/box';
 import { Button, ButtonSpinner, ButtonText } from '@/components/ui/button';
 import { Heading } from '@/components/ui/heading';
+import { Tag } from '@/components/ui/Tag';
 import { Text } from '@/components/ui/text';
 import { useDeleteFamilyProfile, useFamilyProfiles } from '@/lib/queries/familyProfiles';
 
 interface FamilyProfilesCardProps {
   familyGroupId: number;
   currentUserId: number | undefined;
-}
-
-function Tag({ label, tone }: { label: string; tone: 'neutral' | 'warning' | 'outline' }) {
-  const toneClass =
-    tone === 'warning'
-      ? 'bg-amber-500/20'
-      : tone === 'outline'
-        ? 'border border-white/30'
-        : 'bg-white/10';
-  return (
-    <Box className={`rounded-full px-2 py-0.5 ${toneClass}`}>
-      <Text className="text-ice text-xs">{label}</Text>
-    </Box>
-  );
 }
 
 export function FamilyProfilesCard({ familyGroupId, currentUserId }: FamilyProfilesCardProps) {

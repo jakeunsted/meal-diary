@@ -21,6 +21,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, TextInput } from 'react-native';
 
+import { Chip, toggle } from '@/components/ui/Chip';
 import { DialogModal, DialogPanel } from '@/components/ui/DialogModal';
 import { Box } from '@/components/ui/box';
 import { Button, ButtonSpinner, ButtonText } from '@/components/ui/button';
@@ -41,37 +42,6 @@ const ERROR_MAX: Partial<Record<string, number>> = {
   'dislikes.too_many': MAX_DISLIKES,
   'dislikes.too_long': MAX_DISLIKE_LENGTH,
 };
-
-interface ChipProps {
-  label: string;
-  selected: boolean;
-  disabled?: boolean;
-  role: 'radio' | 'checkbox';
-  onPress: () => void;
-  testID?: string;
-}
-
-function Chip({ label, selected, disabled, role, onPress, testID }: ChipProps) {
-  return (
-    <Pressable
-      accessibilityRole={role}
-      accessibilityState={{ checked: selected, disabled }}
-      accessibilityLabel={label}
-      disabled={disabled}
-      onPress={onPress}
-      testID={testID}
-      className={`rounded-full border px-3 py-1.5 ${
-        selected ? 'border-primary bg-primary' : 'border-white/20 bg-base'
-      } ${disabled ? 'opacity-60' : ''}`}
-    >
-      <Text className="text-ice text-sm">{label}</Text>
-    </Pressable>
-  );
-}
-
-function toggle<T>(list: T[], value: T): T[] {
-  return list.includes(value) ? list.filter((entry) => entry !== value) : [...list, value];
-}
 
 interface FamilyProfileEditorModalProps {
   visible: boolean;

@@ -64,7 +64,13 @@ vi.mock('../../db/models/associations.ts', () => ({
 }));
 
 import { importRecipeFromUrl } from '../recipe-import/import.service.ts';
-import { createRecipe, deleteRecipe, getRecipesByFamilyGroup, updateRecipe } from '../recipe.service.ts';
+import {
+  RecipeDietaryValidationError,
+  createRecipe,
+  deleteRecipe,
+  getRecipesByFamilyGroup,
+  updateRecipe,
+} from '../recipe.service.ts';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -133,6 +139,64 @@ describe('createRecipe', () => {
     expect(recipeCreate).not.toHaveBeenCalled();
     expect(transaction.rollback).toHaveBeenCalled();
     expect(transaction.commit).not.toHaveBeenCalled();
+  });
+
+  it('saves and returns tags in constant order and stamps dietary_reviewed_at', async () => {
+    familyGroupFindByPk.mockResolvedValue({ dataValues: { id: 4 } });
+    assertCanCreateRecipe.mockResolvedValue({});
+    recipeCreate.mockResolvedValue({ dataValues: { id: 8 } });
+    const saved = { id: 8, allergens: ['milk', 'peanuts'], diets: [], dietary_reviewed_at: new Date() };
+    recipeFindByPk.mockResolvedValue(saved);
+
+    const result = await createRecipe({
+      family_group_id: 4,
+      created_by: 5,
+      name: 'Soup',
+      allergens: ['peanuts', 'milk', 'peanuts'],
+    });
+
+    expect(recipeCreate).toHaveBeenCalledWith(expect.objectContaining({
+      allergens: ['milk', 'peanuts'],
+      dietary_reviewed_at: expect.any(Date),
+    }), { transaction });
+    // Unsent diets fall back to the column default []
+    expect(recipeCreate.mock.calls[0][0]).not.toHaveProperty('diets');
+    expect(result).toBe(saved);
+  });
+
+  it('leaves tags to the column defaults ([] and null) when none are sent', async () => {
+    familyGroupFindByPk.mockResolvedValue({ dataValues: { id: 4 } });
+    assertCanCreateRecipe.mockResolvedValue({});
+    recipeCreate.mockResolvedValue({ dataValues: { id: 8 } });
+    recipeFindByPk.mockResolvedValue({ id: 8 });
+
+    await createRecipe({ family_group_id: 4, created_by: 5, name: 'Soup' });
+
+    const values = recipeCreate.mock.calls[0][0];
+    expect(values).not.toHaveProperty('allergens');
+    expect(values).not.toHaveProperty('diets');
+    expect(values).not.toHaveProperty('dietary_reviewed_at');
+  });
+
+  it('throws RecipeDietaryValidationError for unknown keys and writes nothing', async () => {
+    const error = await createRecipe({
+      family_group_id: 4,
+      created_by: 5,
+      name: 'Soup',
+      allergens: ['nuts'],
+      diets: 'vegan',
+    }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(RecipeDietaryValidationError);
+    expect(error).toMatchObject({
+      code: 'recipe_dietary_invalid',
+      errors: [
+        { field: 'allergens', code: 'unknown_key' },
+        { field: 'diets', code: 'invalid' },
+      ],
+    });
+    expect(recipeCreate).not.toHaveBeenCalled();
+    expect(familyGroupFindByPk).not.toHaveBeenCalled();
   });
 });
 
@@ -238,6 +302,37 @@ describe('updateRecipe', () => {
 
     expect(syncRecipeCategoryAssignments).toHaveBeenCalledWith(8, 4, 5, [], transaction);
   });
+
+  it('leaves tags and dietary_reviewed_at alone when the update omits them', async () => {
+    recipeFindByPk
+      .mockResolvedValueOnce(existing)
+      .mockResolvedValueOnce({ id: 8 });
+
+    await updateRecipe(8, { name: 'New name' }, 5);
+
+    const values = existing.update.mock.calls.at(-1)![0];
+    expect(values).not.toHaveProperty('allergens');
+    expect(values).not.toHaveProperty('diets');
+    expect(values).not.toHaveProperty('dietary_reviewed_at');
+  });
+
+  it('stamps dietary_reviewed_at when the update sends empty tags', async () => {
+    recipeFindByPk
+      .mockResolvedValueOnce(existing)
+      .mockResolvedValueOnce({ id: 8 });
+
+    await updateRecipe(8, { allergens: [] }, 5);
+
+    const values = existing.update.mock.calls.at(-1)![0];
+    expect(values).toMatchObject({ allergens: [], dietary_reviewed_at: expect.any(Date) });
+    expect(values).not.toHaveProperty('diets');
+  });
+
+  it('rejects unknown keys before opening a transaction', async () => {
+    await expect(updateRecipe(8, { diets: ['keto'] }, 5)).rejects.toBeInstanceOf(RecipeDietaryValidationError);
+    expect(recipeFindByPk).not.toHaveBeenCalled();
+    expect(existing.update).not.toHaveBeenCalled();
+  });
 });
 
 describe('deleteRecipe', () => {
@@ -306,6 +401,8 @@ describe('importRecipeFromUrl', () => {
     });
 
     expect(recipeCreate.mock.calls[0][0]).not.toHaveProperty('category_ids');
+    expect(recipeCreate.mock.calls[0][0]).not.toHaveProperty('allergens');
+    expect(recipeCreate.mock.calls[0][0]).not.toHaveProperty('dietary_reviewed_at');
     expect(syncRecipeCategoryAssignments).not.toHaveBeenCalled();
   });
 });

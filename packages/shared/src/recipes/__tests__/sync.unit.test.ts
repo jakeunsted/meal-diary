@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   mergeRecipePendingEdit,
+  normalizeRecipeSyncValue,
+  overlayRecipe,
   parseRecipeSyncValue,
   recipeSyncValuesMatch,
   toRecipeSyncValue,
@@ -63,5 +65,58 @@ describe('recipe sync values', () => {
       baseline: soup,
       recipe: soup,
     })).toEqual([]);
+  });
+});
+
+describe('recipe sync tags', () => {
+  const tagged = { ...soup, allergens: ['milk'], diets: ['vegetarian'] };
+
+  it('ignores a tag key missing from either side', () => {
+    expect(recipeSyncValuesMatch(soup, tagged)).toBe(true);
+    expect(recipeSyncValuesMatch(tagged, soup)).toBe(true);
+    expect(recipeSyncValuesMatch({ ...soup, allergens: ['milk'] }, { ...soup, diets: ['vegan'] })).toBe(true);
+    expect(recipeSyncValuesMatch(soup, { ...tagged, name: 'Stew' })).toBe(false);
+  });
+
+  it('compares tags present on both sides', () => {
+    expect(recipeSyncValuesMatch(tagged, { ...tagged, allergens: ['milk', 'milk'] })).toBe(true);
+    expect(recipeSyncValuesMatch(tagged, { ...tagged, allergens: [] })).toBe(false);
+    expect(recipeSyncValuesMatch(tagged, { ...tagged, diets: ['vegan'] })).toBe(false);
+  });
+
+  it('normalize dedupes and sorts tags and keeps unknown strings', () => {
+    const normalized = normalizeRecipeSyncValue({ ...soup, allergens: ['peanuts', 'milk', 'peanuts', 'nuts'], diets: [] });
+    expect(normalized.allergens).toEqual(['milk', 'nuts', 'peanuts']);
+    expect(normalized.diets).toEqual([]);
+    expect('allergens' in normalizeRecipeSyncValue(soup)).toBe(false);
+  });
+
+  it('parseRecipeSyncValue rejects non-array tags', () => {
+    expect(parseRecipeSyncValue({ name: 'Soup', allergens: 'milk' })).toBeNull();
+    expect(parseRecipeSyncValue({ name: 'Soup', diets: [1] })).toBeNull();
+    expect(parseRecipeSyncValue({ name: 'Soup', allergens: ['milk'] })?.allergens).toEqual(['milk']);
+    expect(parseRecipeSyncValue({ name: 'Soup' })).not.toHaveProperty('allergens');
+  });
+
+  it('toRecipeSyncValue omits absent tags', () => {
+    expect(soup).not.toHaveProperty('allergens');
+    expect(soup).not.toHaveProperty('diets');
+    expect(toRecipeSyncValue({ name: 'Soup', allergens: ['milk'], diets: undefined })).toMatchObject({ allergens: ['milk'] });
+    expect(toRecipeSyncValue({ name: 'Soup', allergens: ['milk'] })).not.toHaveProperty('diets');
+  });
+
+  it('overlayRecipe marks a tagged edit reviewed, in UK order, but not a server value', () => {
+    const recipe: { id: number; categories: never[]; dietary_reviewed_at: string | null; allergens?: string[] } = { id: 1, categories: [], dietary_reviewed_at: null };
+    const shown = overlayRecipe(recipe, { ...soup, allergens: ['peanuts', 'celery'], diets: [] });
+    expect(shown.allergens).toEqual(['celery', 'peanuts']);
+    expect(shown.dietary_reviewed_at).toEqual(expect.any(String));
+    expect(overlayRecipe(recipe, { ...soup, allergens: [] }, false).dietary_reviewed_at).toBeNull();
+    expect(overlayRecipe(recipe, soup).dietary_reviewed_at).toBeNull();
+  });
+
+  it('overlayRecipe applies tags only when present', () => {
+    const recipe = { id: 1, allergens: ['eggs'], diets: ['vegan'], categories: [] };
+    expect(overlayRecipe(recipe, soup)).toMatchObject({ allergens: ['eggs'], diets: ['vegan'] });
+    expect(overlayRecipe(recipe, { ...soup, allergens: ['milk'] })).toMatchObject({ allergens: ['milk'], diets: ['vegan'] });
   });
 });

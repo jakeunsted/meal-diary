@@ -1,3 +1,5 @@
+import { DIETS, UK_ALLERGENS } from '../dietary/constants.ts';
+
 export interface RecipeSyncIngredient {
   name: string;
   quantity: number | null;
@@ -11,6 +13,9 @@ export interface RecipeSyncValue {
   portions: number | null;
   ingredients: RecipeSyncIngredient[];
   category_ids: number[];
+  /** Present only when the client sent tags. Older clients omit both. */
+  allergens?: string[];
+  diets?: string[];
 }
 
 export type RecipeSyncStatus = 'applied' | 'already_saved' | 'conflict' | 'not_found';
@@ -27,7 +32,11 @@ interface RecipeLike {
   }>;
   categories?: Array<{ id?: number | null }>;
   category_ids?: number[] | null;
+  allergens?: string[] | null;
+  diets?: string[] | null;
 }
+
+const TAG_KEYS = ['allergens', 'diets'] as const;
 
 const normalizeText = (value: unknown): string | null => {
   if (typeof value !== 'string') {
@@ -77,6 +86,21 @@ const normalizeIngredients = (value: unknown): RecipeSyncIngredient[] => {
   return ingredients;
 };
 
+const isStringArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+/** Copies each tag key only when it is an array, deduped and sorted. Unknown strings are kept for the validator. */
+const pickTags = (source: { allergens?: unknown; diets?: unknown }): Pick<RecipeSyncValue, 'allergens' | 'diets'> => {
+  const tags: Pick<RecipeSyncValue, 'allergens' | 'diets'> = {};
+  for (const key of TAG_KEYS) {
+    const raw = source[key];
+    if (Array.isArray(raw)) {
+      tags[key] = [...new Set(raw.filter((item): item is string => typeof item === 'string'))].sort();
+    }
+  }
+  return tags;
+};
+
 export const normalizeRecipeSyncValue = (value: RecipeSyncValue): RecipeSyncValue => ({
   name: normalizeText(value.name) ?? '',
   description: normalizeText(value.description),
@@ -84,6 +108,7 @@ export const normalizeRecipeSyncValue = (value: RecipeSyncValue): RecipeSyncValu
   portions: normalizeQuantity(value.portions),
   ingredients: normalizeIngredients(value.ingredients),
   category_ids: normalizeCategoryIds(value.category_ids),
+  ...pickTags(value),
 });
 
 export const parseRecipeSyncValue = (input: unknown): RecipeSyncValue | null => {
@@ -100,6 +125,9 @@ export const parseRecipeSyncValue = (input: unknown): RecipeSyncValue | null => 
   if (record.category_ids != null && !Array.isArray(record.category_ids)) {
     return null;
   }
+  if (TAG_KEYS.some((key) => record[key] != null && !isStringArray(record[key]))) {
+    return null;
+  }
   return normalizeRecipeSyncValue({
     name: record.name,
     description: record.description ?? null,
@@ -107,6 +135,7 @@ export const parseRecipeSyncValue = (input: unknown): RecipeSyncValue | null => 
     portions: record.portions ?? null,
     ingredients: record.ingredients ?? [],
     category_ids: record.category_ids ?? [],
+    ...pickTags(record),
   });
 };
 
@@ -125,6 +154,7 @@ export const toRecipeSyncValue = (recipe: RecipeLike): RecipeSyncValue => {
       unit: ingredient.unit ?? null,
     })),
     category_ids: categoryIds,
+    ...pickTags(recipe),
   });
 };
 
@@ -134,6 +164,13 @@ export const recipeSyncValuesMatch = (
 ): boolean => {
   const normalizedLeft = normalizeRecipeSyncValue(left);
   const normalizedRight = normalizeRecipeSyncValue(right);
+  // A side without a tag key (older client) says nothing about it, so ignore that key on both sides.
+  for (const key of TAG_KEYS) {
+    if (normalizedLeft[key] === undefined || normalizedRight[key] === undefined) {
+      delete normalizedLeft[key];
+      delete normalizedRight[key];
+    }
+  }
   return JSON.stringify(normalizedLeft) === JSON.stringify(normalizedRight);
 };
 
@@ -154,10 +191,19 @@ export function replaceById<T extends { id: number }>(items: T[], item: T): T[] 
   return next;
 }
 
-export function overlayRecipe<T extends { categories?: Array<{ id: number }> }>(
+const inOrder = (order: readonly string[], keys: readonly string[]) => order.filter((key) => keys.includes(key));
+
+/**
+ * Shows `value` on top of `recipe`. Tags carried by a person's own edit mean the tags were checked, so
+ * `markReviewed` (default) sets dietary_reviewed_at for them; pass false for a server value (`theirs`),
+ * whose tags say nothing about review.
+ */
+export function overlayRecipe<T extends { categories?: Array<{ id: number }>; dietary_reviewed_at?: string | null }>(
   recipe: T,
-  value: RecipeSyncValue
+  value: RecipeSyncValue,
+  markReviewed = true
 ): T {
+  const hasTags = value.allergens !== undefined || value.diets !== undefined;
   const known = new Map((recipe.categories ?? []).map((category) => [category.id, category]));
   return {
     ...recipe,
@@ -173,6 +219,11 @@ export function overlayRecipe<T extends { categories?: Array<{ id: number }> }>(
       default_key: null,
       assignable: true,
     }),
+    ...(value.allergens ? { allergens: inOrder(UK_ALLERGENS, value.allergens) } : {}),
+    ...(value.diets ? { diets: inOrder(DIETS, value.diets) } : {}),
+    ...(hasTags && markReviewed && !recipe.dietary_reviewed_at
+      ? { dietary_reviewed_at: new Date().toISOString() }
+      : {}),
   } as T;
 }
 

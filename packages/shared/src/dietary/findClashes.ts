@@ -44,3 +44,11 @@ export function findClashes(
 
   return clashes;
 }
+
+/** Reviewed and no clash for anyone. Unreviewed recipes never count as safe. */
+export function isRecipeSafeForEveryone(
+  recipe: DietaryRecipe,
+  eaters: readonly DietaryEater[],
+): boolean {
+  return !!recipe.dietary_reviewed_at && findClashes(recipe, eaters).length === 0;
+}

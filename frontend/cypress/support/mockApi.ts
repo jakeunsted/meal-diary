@@ -7,6 +7,7 @@ interface MockApiOptions {
   failResetMealSlots?: boolean;
   recipes?: Array<Record<string, any>>;
   recipeCategories?: Array<Record<string, any>>;
+  familyProfiles?: Array<Record<string, any>>;
 }
 
 export interface EntitlementsFixtureOptions {
@@ -266,6 +267,9 @@ const createMockApiState = (options: MockApiOptions = {}): MockApiState => {
       instructions: 'Cook pasta, bake with sauce.',
       portions: 4,
       categories: [],
+      allergens: [],
+      diets: [],
+      dietary_reviewed_at: null,
       ingredients: [
         { id: 1, recipe_id: 501, name: 'Pasta', quantity: 500, unit: 'g' },
         { id: 2, recipe_id: 501, name: 'Tomato sauce', quantity: 1, unit: 'jar' },
@@ -279,6 +283,9 @@ const createMockApiState = (options: MockApiOptions = {}): MockApiState => {
     family_group_id: recipe.family_group_id ?? 1,
     created_by: recipe.created_by ?? 1,
     categories: recipe.categories ?? [],
+    allergens: recipe.allergens ?? [],
+    diets: recipe.diets ?? [],
+    dietary_reviewed_at: recipe.dietary_reviewed_at ?? null,
   }));
   const recipeCategories = options.recipeCategories ?? [
     { id: 1, family_group_id: 1, name: 'Breakfast', is_default: true, default_key: 'breakfast', assignable: true },
@@ -298,7 +305,7 @@ const createMockApiState = (options: MockApiOptions = {}): MockApiState => {
     recipes,
     recipeCategories,
     // A new family starts with only the user's own auto-created profile
-    familyProfiles: [
+    familyProfiles: options.familyProfiles?.map((profile) => createFamilyProfileFixture(profile)) ?? [
       createFamilyProfileFixture({ id: 1, user_id: 1, display_name: 'Meal' }),
       ...(options.userWithoutFamilyGroup
         ? []
@@ -1017,6 +1024,9 @@ export const installMockApi = (options: MockApiOptions = {}) => {
     req.reply({ statusCode: 204 });
   }).as('apiDeleteFamilyProfile');
 
+  // Sending either tag key (even []) marks the recipe as reviewed, as the API does
+  const hasDietaryTags = (body: Record<string, any>) => 'allergens' in body || 'diets' in body;
+
   cy.intercept('GET', /\/api\/recipes\/family\/\d+(\?.*)?$/, (req) => {
     const search = req.query.search?.toString().toLowerCase() || '';
     const filteredRecipes = search
@@ -1036,7 +1046,10 @@ export const installMockApi = (options: MockApiOptions = {}) => {
       created_at: getIsoDate(),
       updated_at: getIsoDate(),
       categories: [],
+      allergens: [],
+      diets: [],
       ...body,
+      dietary_reviewed_at: hasDietaryTags(body) ? getIsoDate() : null,
     };
     const applied = replyCategoryIds(req, { categories: [] }, categoryIds);
     if (!applied.ok) {
@@ -1075,6 +1088,7 @@ export const installMockApi = (options: MockApiOptions = {}) => {
       ...state.recipes[recipeIndex],
       ...body,
       categories: applied.categories,
+      ...(hasDietaryTags(body) ? { dietary_reviewed_at: getIsoDate() } : {}),
       updated_at: getIsoDate(),
     };
     req.reply({ statusCode: 200, body: presentRecipe(state.recipes[recipeIndex]) });

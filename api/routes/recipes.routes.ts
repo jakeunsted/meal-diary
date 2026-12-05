@@ -70,12 +70,86 @@ const router = express.Router();
  *                 nullable: true
  *               assignable:
  *                 type: boolean
+ *         allergens:
+ *           $ref: '#/components/schemas/RecipeAllergens'
+ *         diets:
+ *           $ref: '#/components/schemas/RecipeDiets'
+ *         dietary_reviewed_at:
+ *           type: string
+ *           format: date-time
+ *           nullable: true
+ *           description: Set when allergens or diets are saved (even as empty arrays). Null means not checked yet.
  *         created_at:
  *           type: string
  *           format: date-time
  *         updated_at:
  *           type: string
  *           format: date-time
+ *     RecipeAllergens:
+ *       type: array
+ *       description: UK allergen keys, deduped and stored in UK_ALLERGENS order. Defaults to [].
+ *       items:
+ *         type: string
+ *         enum: [celery, cereals_containing_gluten, crustaceans, eggs, fish, lupin, milk, molluscs, mustard, tree_nuts, peanuts, sesame, soya, sulphites]
+ *     RecipeDiets:
+ *       type: array
+ *       description: Diet keys, deduped and stored in DIETS order. Defaults to [].
+ *       items:
+ *         type: string
+ *         enum: [vegetarian, vegan, pescatarian, gluten_free, dairy_free, halal, kosher]
+ *     RecipeSyncValue:
+ *       type: object
+ *       required: [name]
+ *       properties:
+ *         name:
+ *           type: string
+ *         description:
+ *           type: string
+ *           nullable: true
+ *         instructions:
+ *           type: string
+ *           nullable: true
+ *         portions:
+ *           type: integer
+ *           nullable: true
+ *         ingredients:
+ *           type: array
+ *           items:
+ *             $ref: '#/components/schemas/RecipeIngredient'
+ *         category_ids:
+ *           type: array
+ *           items:
+ *             type: integer
+ *         allergens:
+ *           $ref: '#/components/schemas/RecipeAllergens'
+ *         diets:
+ *           $ref: '#/components/schemas/RecipeDiets'
+ *       description: Omitted allergens or diets are ignored when comparing and never written (older clients).
+ *     RecipeDietaryInvalidError:
+ *       type: object
+ *       properties:
+ *         code:
+ *           type: string
+ *           enum: [recipe_dietary_invalid]
+ *         message:
+ *           type: string
+ *         errors:
+ *           type: array
+ *           items:
+ *             type: object
+ *             properties:
+ *               field:
+ *                 type: string
+ *                 enum: [allergens, diets]
+ *               code:
+ *                 type: string
+ *                 enum: [invalid, unknown_key]
+ *       example:
+ *         code: recipe_dietary_invalid
+ *         message: Invalid allergen or diet tags
+ *         errors:
+ *           - field: allergens
+ *             code: unknown_key
  */
 
 /**
@@ -193,6 +267,11 @@ router.get('/:id', authenticateToken, async (req, res, next) => {
  *                 description: Omitted leaves the recipe uncategorized. An empty array clears categories.
  *                 items:
  *                   type: integer
+ *               allergens:
+ *                 $ref: '#/components/schemas/RecipeAllergens'
+ *               diets:
+ *                 $ref: '#/components/schemas/RecipeDiets'
+ *             description: Sending allergens or diets (even []) sets dietary_reviewed_at. A missing one becomes []. dietary_reviewed_at in the body is ignored.
  *     responses:
  *       201:
  *         description: The created recipe
@@ -201,7 +280,11 @@ router.get('/:id', authenticateToken, async (req, res, next) => {
  *             schema:
  *               $ref: '#/components/schemas/Recipe'
  *       400:
- *         description: Missing required fields
+ *         description: Missing required fields, or recipe_dietary_invalid
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/RecipeDietaryInvalidError'
  *       500:
  *         description: Failed to create recipe
  */
@@ -265,9 +348,20 @@ router.post('/import-from-url', authenticateToken, async (req, res, next) => {
  *                 description: Omitted keeps current assignments. An empty array clears them.
  *                 items:
  *                   type: integer
+ *               allergens:
+ *                 $ref: '#/components/schemas/RecipeAllergens'
+ *               diets:
+ *                 $ref: '#/components/schemas/RecipeDiets'
+ *             description: Sending allergens or diets (even []) sets dietary_reviewed_at. A missing one is left alone. dietary_reviewed_at in the body is ignored.
  *     responses:
  *       200:
  *         description: The updated recipe
+ *       400:
+ *         description: recipe_dietary_invalid
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/RecipeDietaryInvalidError'
  *       404:
  *         description: Recipe not found
  *       500:
@@ -304,18 +398,47 @@ router.put('/:id', authenticateToken, async (req, res, next) => {
  *             required: [baseline, recipe]
  *             properties:
  *               baseline:
- *                 type: object
+ *                 $ref: '#/components/schemas/RecipeSyncValue'
  *               recipe:
- *                 type: object
+ *                 $ref: '#/components/schemas/RecipeSyncValue'
  *     responses:
  *       200:
- *         description: Applied, already saved, conflict, or not found
+ *         description: Applied, already saved, conflict, or not found. Tags carried in recipe are written and stamp dietary_reviewed_at.
+ *       400:
+ *         description: Invalid recipe sync payload, or recipe_dietary_invalid
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/RecipeDietaryInvalidError'
  * /recipes/{id}/sync/resolve:
  *   post:
  *     summary: Keep an offline recipe edit that still matches the reviewed server value
  *     tags: [Recipes]
  *     security:
  *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [baseline, recipe, expected]
+ *             properties:
+ *               baseline:
+ *                 $ref: '#/components/schemas/RecipeSyncValue'
+ *               recipe:
+ *                 $ref: '#/components/schemas/RecipeSyncValue'
+ *               expected:
+ *                 $ref: '#/components/schemas/RecipeSyncValue'
+ *     responses:
+ *       200:
+ *         description: Applied, already saved, conflict, or not found
+ *       400:
+ *         description: Invalid recipe sync payload, or recipe_dietary_invalid
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/RecipeDietaryInvalidError'
  */
 router.post('/:id/sync/resolve', authenticateToken, async (req, res, next) => {
   try {
