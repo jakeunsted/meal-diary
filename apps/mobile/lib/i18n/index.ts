@@ -108,6 +108,10 @@ const resources = {
         recipeNoPortions: 'Add portions to this recipe to scale the shopping list.',
         conflictValue: '{{dish}} · {{eaters}}',
       },
+      clashWarning: {
+        badgeMore: '{{name}} +{{count}}',
+        toggleLabel: "{{slot}} doesn't suit {{names}}. Show why",
+      },
       recipeSync: {
         pending: 'Recipe changes are saved on this device until they sync.',
         syncFailed: 'Recipe changes could not be synced.',

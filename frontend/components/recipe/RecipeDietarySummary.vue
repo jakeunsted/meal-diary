@@ -50,7 +50,7 @@
         <div>
           <p class="font-semibold">{{ $t('recipeDietary.clashTitle') }}</p>
           <ul class="mt-1 space-y-1">
-            <li v-for="row in clashRows" :key="row.id" :data-testid="`recipe-clash-${row.id}`">
+            <li v-for="row in clashRows" :key="row.eaterId" :data-testid="`recipe-clash-${row.eaterId}`">
               <p v-for="line in row.lines" :key="line" class="break-words">{{ line }}</p>
             </li>
           </ul>
@@ -72,6 +72,7 @@
 import {
   DIET_LABEL_KEYS,
   UK_ALLERGEN_LABEL_KEYS,
+  describeClashes,
   findClashes,
   type Diet,
   type FamilyProfile,
@@ -108,20 +109,6 @@ const dietLabel = (key: Diet) => t(`dietary.diets.${DIET_LABEL_KEYS[key]}`);
 const clashRows = computed(() => {
   // Never show clashes worked out from another family's or a failed list
   if (!props.profilesLoaded || props.profilesError) return [];
-  const names = new Map(props.profiles.map((profile) => [profile.id, profile.display_name]));
-  return findClashes(props.recipe, props.profiles).map((clash) => {
-    const name = names.get(Number(clash.eaterId)) ?? '';
-    const lines: string[] = [];
-    if (clash.allergens.length) {
-      lines.push(t('recipeDietary.clashAllergens', { name, list: clash.allergens.map(allergenLabel).join(', ') }));
-    }
-    if (clash.diets.length) {
-      lines.push(t('recipeDietary.clashDiets', { name, list: clash.diets.map(dietLabel).join(', ') }));
-    }
-    if (clash.dislikes.length) {
-      lines.push(t('recipeDietary.clashDislikes', { name, list: clash.dislikes.join(', ') }));
-    }
-    return { id: clash.eaterId, lines };
-  });
+  return describeClashes(findClashes(props.recipe, props.profiles), props.profiles, t);
 });
 </script>

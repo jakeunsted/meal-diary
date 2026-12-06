@@ -635,5 +635,9 @@
     "recipeScaled": "Shopping list amounts are scaled for {serves} servings.",
     "recipeNoPortions": "Add portions to this recipe to scale the shopping list.",
     "conflictValue": "{dish} · {eaters}"
+  },
+  "clashWarning": {
+    "badgeMore": "{name} +{count}",
+    "toggleLabel": "{slot} doesn't suit {names}. Show why"
   }
 }

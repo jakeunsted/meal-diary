@@ -2,13 +2,17 @@ import { foldText } from '../text.ts';
 import { DIETS, DIET_SATISFIED_BY, UK_ALLERGENS } from './constants.ts';
 import type { DietaryEater, DietaryRecipe, EaterClash } from './types.ts';
 
-/** Per-eater allergen hits, diet conflicts and dislike hits. Eaters with no hits are omitted. */
+/**
+ * Per-eater allergen hits, diet conflicts and dislike hits. Eaters with no hits are omitted.
+ * Diet conflicts need checked tags (`dietary_reviewed_at` set); unchecked recipes give `diets: []`.
+ */
 export function findClashes(
   recipe: DietaryRecipe,
   eaters: readonly DietaryEater[],
 ): EaterClash[] {
   const recipeAllergens = new Set(recipe.allergens ?? []);
   const recipeDiets = new Set(recipe.diets ?? []);
+  const dietsChecked = !!recipe.dietary_reviewed_at;
   const ingredientNames = (recipe.ingredients ?? []).map((ingredient) =>
     foldText(ingredient.name),
   );
@@ -21,10 +25,12 @@ export function findClashes(
     const allergens = UK_ALLERGENS.filter(
       (allergen) => eaterAllergens.has(allergen) && recipeAllergens.has(allergen),
     );
-    const diets = DIETS.filter(
-      (diet) =>
-        eaterDiets.has(diet) && !DIET_SATISFIED_BY[diet].some((tag) => recipeDiets.has(tag)),
-    );
+    const diets = dietsChecked
+      ? DIETS.filter(
+          (diet) =>
+            eaterDiets.has(diet) && !DIET_SATISFIED_BY[diet].some((tag) => recipeDiets.has(tag)),
+        )
+      : [];
 
     const dislikes: string[] = [];
     const seen = new Set<string>();

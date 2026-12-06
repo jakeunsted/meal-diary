@@ -83,6 +83,9 @@ export {
   MIN_PORTION,
   UK_ALLERGENS,
   UK_ALLERGEN_LABEL_KEYS,
+  clashCounts,
+  clashSignature,
+  describeClashes,
   findClashes,
   isAgeBand,
   isDiet,
@@ -100,6 +103,8 @@ export {
 
 export type {
   AgeBand,
+  ClashRow,
+  ClashTranslate,
   Diet,
   DietaryEater,
   DietaryRecipe,

@@ -122,6 +122,16 @@ describe('Allergen and diet tags', () => {
       });
     });
 
+    it('shows no diet clash on an unchecked recipe', () => {
+      login();
+      cy.visitApp('/recipes/702');
+      cy.wait('@apiGetFamilyProfiles');
+
+      cy.get('[data-testid="recipe-dietary-not-reviewed"]').should('be.visible');
+      cy.get('[data-testid="recipe-clash-12"]').should('not.exist');
+      cy.get('[data-testid="recipe-dietary-summary"]').should('not.contain', 'Sam: not tagged Vegetarian');
+    });
+
     it('marks an unreviewed recipe and links to edit', () => {
       login();
       cy.visitApp('/recipes/702');

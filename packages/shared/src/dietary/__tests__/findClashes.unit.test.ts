@@ -11,6 +11,10 @@ const eater = (overrides: Partial<DietaryEater> = {}): DietaryEater => ({
 });
 
 describe('findClashes', () => {
+  const reviewed = '2026-12-05T10:00:00.000Z';
+  const creamyPasta = { allergens: ['milk'], ingredients: [{ name: 'Chestnut mushrooms' }] };
+  const ava = eater({ id: 11, allergens: ['milk'], diets: ['vegetarian'], dislikes: ['mushroom'] });
+
   it('flags an allergen hit', () => {
     expect(findClashes({ allergens: ['milk'] }, [eater({ allergens: ['milk'] })])).toEqual([
       { eaterId: 1, allergens: ['milk'], diets: [], dislikes: [] },
@@ -18,23 +22,45 @@ describe('findClashes', () => {
   });
 
   it('flags a vegetarian on an untagged recipe', () => {
-    expect(findClashes({}, [eater({ diets: ['vegetarian'] })])[0].diets).toEqual([
-      'vegetarian',
+    expect(
+      findClashes({ dietary_reviewed_at: reviewed }, [eater({ diets: ['vegetarian'] })])[0].diets,
+    ).toEqual(['vegetarian']);
+  });
+
+  it('skips diets on an unchecked recipe', () => {
+    expect(findClashes({}, [eater({ diets: ['vegetarian'] })])).toEqual([]);
+    expect(findClashes({ dietary_reviewed_at: null }, [eater({ diets: ['vegetarian'] })])).toEqual([]);
+  });
+
+  it('still flags allergens and dislikes on an unchecked recipe, with diets: []', () => {
+    expect(findClashes(creamyPasta, [ava])).toEqual([
+      { eaterId: 11, allergens: ['milk'], diets: [], dislikes: ['mushroom'] },
+    ]);
+  });
+
+  it('flags allergen, diet and dislike on a checked recipe', () => {
+    expect(findClashes({ ...creamyPasta, dietary_reviewed_at: reviewed }, [ava])).toEqual([
+      { eaterId: 11, allergens: ['milk'], diets: ['vegetarian'], dislikes: ['mushroom'] },
     ]);
   });
 
   it('flags a vegan on a vegetarian-only recipe', () => {
     expect(
-      findClashes({ diets: ['vegetarian'] }, [eater({ diets: ['vegan'] })])[0].diets,
+      findClashes({ diets: ['vegetarian'], dietary_reviewed_at: reviewed }, [eater({ diets: ['vegan'] })])[0]
+        .diets,
     ).toEqual(['vegan']);
   });
 
   it('lets a vegan recipe satisfy a vegetarian', () => {
-    expect(findClashes({ diets: ['vegan'] }, [eater({ diets: ['vegetarian'] })])).toEqual([]);
+    expect(
+      findClashes({ diets: ['vegan'], dietary_reviewed_at: reviewed }, [eater({ diets: ['vegetarian'] })]),
+    ).toEqual([]);
   });
 
   it('lets a vegan recipe satisfy dairy_free', () => {
-    expect(findClashes({ diets: ['vegan'] }, [eater({ diets: ['dairy_free'] })])).toEqual([]);
+    expect(
+      findClashes({ diets: ['vegan'], dietary_reviewed_at: reviewed }, [eater({ diets: ['dairy_free'] })]),
+    ).toEqual([]);
   });
 
   it('matches a dislike inside an ingredient name', () => {
@@ -60,7 +86,7 @@ describe('findClashes', () => {
 
   it('ignores unknown allergen and diet keys', () => {
     expect(
-      findClashes({ allergens: ['glitter'], diets: ['raw'] }, [
+      findClashes({ allergens: ['glitter'], diets: ['raw'], dietary_reviewed_at: reviewed }, [
         eater({ allergens: ['glitter'], diets: ['raw'] }),
       ]),
     ).toEqual([]);

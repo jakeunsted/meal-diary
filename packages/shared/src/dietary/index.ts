@@ -17,6 +17,8 @@ export {
 } from './constants.ts';
 export type { AgeBand, Diet, UkAllergen } from './constants.ts';
 
+export { clashCounts, clashSignature, describeClashes } from './describeClashes.ts';
+export type { ClashRow, ClashTranslate } from './describeClashes.ts';
 export { findClashes, isRecipeSafeForEveryone } from './findClashes.ts';
 export { resolveEaters, scaleQuantity, servingsNeeded } from './servings.ts';
 export { mergeSuggestedAllergens, recipeTagsSavedProperties, suggestAllergens } from './suggestAllergens.ts';

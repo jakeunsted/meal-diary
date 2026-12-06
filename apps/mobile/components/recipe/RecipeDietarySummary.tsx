@@ -1,7 +1,9 @@
 import {
   DIET_LABEL_KEYS,
   UK_ALLERGEN_LABEL_KEYS,
+  describeClashes,
   findClashes,
+  type ClashTranslate,
   type FamilyProfile,
 } from '@meal-diary/shared';
 import { useMemo } from 'react';
@@ -47,14 +49,12 @@ export function RecipeDietarySummary({
   const dietLabel = (key: string) =>
     t(`dietary.diets.${DIET_LABEL_KEYS[key as keyof typeof DIET_LABEL_KEYS]}`);
   const clashes = useMemo(
-    () => (profiles && !profilesError ? findClashes(recipe, profiles) : []),
-    [recipe, profiles, profilesError]
+    () =>
+      profiles && !profilesError
+        ? describeClashes(findClashes(recipe, profiles), profiles, t as ClashTranslate)
+        : [],
+    [recipe, profiles, profilesError, t]
   );
-  const names = useMemo(
-    () => new Map((profiles ?? []).map((profile) => [String(profile.id), profile.display_name])),
-    [profiles]
-  );
-  const nameFor = (id: number | string) => names.get(String(id)) ?? '';
 
   return (
     <Box
@@ -118,34 +118,15 @@ export function RecipeDietarySummary({
           testID="recipe-clashes"
         >
           <Text className="mb-2 font-semibold text-ice">{t('recipeDietary.clashTitle')}</Text>
-          {clashes.map((clash) => {
-            const name = nameFor(clash.eaterId);
-            return (
-              <View key={clash.eaterId} className="mb-1" testID={`recipe-clash-${clash.eaterId}`}>
-                {clash.allergens.length > 0 ? (
-                  <Text className="text-sm text-ice">
-                    {t('recipeDietary.clashAllergens', {
-                      name,
-                      list: clash.allergens.map(allergenLabel).join(', '),
-                    })}
-                  </Text>
-                ) : null}
-                {clash.diets.length > 0 ? (
-                  <Text className="text-sm text-ice">
-                    {t('recipeDietary.clashDiets', {
-                      name,
-                      list: clash.diets.map(dietLabel).join(', '),
-                    })}
-                  </Text>
-                ) : null}
-                {clash.dislikes.length > 0 ? (
-                  <Text className="text-sm text-ice">
-                    {t('recipeDietary.clashDislikes', { name, list: clash.dislikes.join(', ') })}
-                  </Text>
-                ) : null}
-              </View>
-            );
-          })}
+          {clashes.map((row) => (
+            <View key={row.eaterId} className="mb-1" testID={`recipe-clash-${row.eaterId}`}>
+              {row.lines.map((line) => (
+                <Text key={line} className="text-sm text-ice">
+                  {line}
+                </Text>
+              ))}
+            </View>
+          ))}
         </View>
       ) : reviewed && profiles ? (
         <Text className="mt-3 text-sm text-ice/80" testID="recipe-dietary-no-clashes">

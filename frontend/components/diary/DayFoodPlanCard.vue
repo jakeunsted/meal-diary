@@ -41,6 +41,13 @@
                 :icon="['fas', 'book-open']"
                 class="shrink-0 text-xs opacity-70"
               />
+              <DiaryClashBadge
+                v-if="slot.clashRows.length"
+                :rows="slot.clashRows"
+                :slot-name="slot.label"
+                :test-id-prefix="slot.testIdPrefix"
+                :panel-target="`#${slot.panelHostId}`"
+              />
               <button
                 v-if="!readOnly"
                 class="btn btn-ghost btn-xs btn-circle shrink-0"
@@ -59,6 +66,7 @@
               {{ $t('Set Meal +') }}
             </button>
           </div>
+          <div :id="slot.panelHostId" />
           <div
             v-if="slot.meal?.name && slot.mealSlotId != null && profiles.length >= 1"
             class="flex flex-col items-end gap-1 mb-3"
@@ -88,6 +96,7 @@
 <script setup>
 import { resolveEaters, servingsNeeded } from '@meal-diary/shared';
 import DiaryEaterPicker from '~/components/diary/DiaryEaterPicker.vue';
+import DiaryClashBadge from '~/components/diary/DiaryClashBadge.vue';
 
 const router = useRouter();
 const { t } = useI18n();
@@ -138,6 +147,12 @@ const props = defineProps({
     type: Object,
     default: () => ({}),
   },
+  // Clash rows keyed by meal_slot_id, or breakfast/lunch/dinner on legacy rows
+  clashes: {
+    required: false,
+    type: Object,
+    default: () => ({}),
+  },
 });
 
 defineEmits(['setMeal', 'setEaters']);
@@ -148,6 +163,14 @@ watch(() => props.isPastDay, (newValue) => {
   isOpen.value = !newValue;
 });
 
+const cardId = useId();
+
+const withClashes = (slot) => ({
+  ...slot,
+  clashRows: props.clashes[slot.key] ?? [],
+  panelHostId: `${cardId}-${slot.key}-clash`,
+});
+
 const displaySlots = computed(() => {
   if (props.slots?.length) {
     return [...props.slots]
@@ -156,7 +179,7 @@ const displaySlots = computed(() => {
         const legacy = slot.legacy_key;
         const testIdPrefix = legacy || `slot-${slot.meal_slot_id}`;
         const eaterIds = slot.eater_ids ?? null;
-        return {
+        return withClashes({
           key: slot.meal_slot_id,
           label: slot.name,
           testIdPrefix,
@@ -172,7 +195,7 @@ const displaySlots = computed(() => {
             type: legacy || `slot-${slot.meal_slot_id}`,
             mealSlotId: slot.meal_slot_id,
           },
-        };
+        });
       });
   }
 
@@ -198,7 +221,7 @@ const displaySlots = computed(() => {
       meal: props.dinner,
       emitPayload: { type: 'dinner', mealSlotId: null },
     },
-  ];
+  ].map(withClashes);
 });
 
 const toggleCard = () => {

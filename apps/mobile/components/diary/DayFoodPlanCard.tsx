@@ -1,9 +1,10 @@
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { resolveEaters, servingsNeeded, type FamilyProfile } from '@meal-diary/shared';
+import { resolveEaters, servingsNeeded, type ClashRow, type FamilyProfile } from '@meal-diary/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable } from 'react-native';
 
+import { DiaryClashBadge } from '@/components/diary/DiaryClashBadge';
 import { DiaryEaterPicker } from '@/components/diary/DiaryEaterPicker';
 import { Box } from '@/components/ui/box';
 import { Button, ButtonText } from '@/components/ui/button';
@@ -36,6 +37,8 @@ interface DayFoodPlanCardProps {
   recipePortions?: Record<number, number | null>;
   eatersEditable?: boolean;
   onSetEaters?: (mealSlotId: number, eaterIds: number[] | null) => void;
+  /** Clash rows keyed by slot key (meal_slot_id, or breakfast/lunch/dinner on legacy rows). */
+  clashes?: Record<string, ClashRow[]>;
 }
 
 interface MealRowProps {
@@ -43,11 +46,20 @@ interface MealRowProps {
   meal?: MealSlotView;
   readOnly: boolean;
   testIdPrefix: string;
+  clashRows?: ClashRow[];
   onSetMeal?: () => void;
   onRecipePress?: (recipeId: number) => void;
 }
 
-function MealRow({ label, meal, readOnly, testIdPrefix, onSetMeal, onRecipePress }: MealRowProps) {
+function MealRow({
+  label,
+  meal,
+  readOnly,
+  testIdPrefix,
+  clashRows = [],
+  onSetMeal,
+  onRecipePress,
+}: MealRowProps) {
   const { t } = useTranslation();
 
   return (
@@ -79,6 +91,9 @@ function MealRow({ label, meal, readOnly, testIdPrefix, onSetMeal, onRecipePress
               </Text>
             </Box>
           </Pressable>
+          {clashRows.length > 0 ? (
+            <DiaryClashBadge rows={clashRows} slotName={label} testIdPrefix={testIdPrefix} />
+          ) : null}
           {!readOnly ? (
             <Pressable
               onPress={onSetMeal}
@@ -115,6 +130,7 @@ export function DayFoodPlanCard({
   recipePortions = {},
   eatersEditable = false,
   onSetEaters,
+  clashes = {},
 }: DayFoodPlanCardProps) {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(!isPastDay);
@@ -215,6 +231,7 @@ export function DayFoodPlanCard({
                   meal={slot.meal}
                   readOnly={readOnly}
                   testIdPrefix={slot.testIdPrefix}
+                  clashRows={clashes[slot.key]}
                   onSetMeal={onSetMeal ? () => onSetMeal(slot.payload) : undefined}
                   onRecipePress={
                     onRecipePress

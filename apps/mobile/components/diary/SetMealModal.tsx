@@ -1,4 +1,5 @@
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import type { ClashRow } from '@meal-diary/shared';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -26,6 +27,8 @@ interface SetMealModalProps {
   openedWithMeal?: boolean;
   isLoading?: boolean;
   error?: string | null;
+  /** Clashes for the selected recipe and the entry's eaters. Warns only; Save stays enabled. */
+  clashRows?: ClashRow[];
   onMealNameChange: (name: string) => void;
   onRecipeSelect: (recipeId: number | null, name: string) => void;
   onSave: () => void;
@@ -41,6 +44,7 @@ export function SetMealModal({
   openedWithMeal = false,
   isLoading = false,
   error = null,
+  clashRows = [],
   onMealNameChange,
   onRecipeSelect,
   onSave,
@@ -147,6 +151,26 @@ export function SetMealModal({
                 testID="set-meal-name-input"
               />
             </Box>
+          ) : null}
+
+          {recipeId && clashRows.length > 0 ? (
+            <View
+              className="mb-4 rounded-lg border border-warning/40 bg-warning/15 px-4 py-3"
+              accessibilityLiveRegion="polite"
+              testID="set-meal-clash-warning"
+            >
+              <Text className="mb-2 font-semibold text-ice">{t('recipeDietary.clashTitle')}</Text>
+              {clashRows.map((row) => (
+                <View key={row.eaterId} className="mb-1" testID={`clash-row-${row.eaterId}`}>
+                  {row.lines.map((line) => (
+                    <Text key={line} className="text-sm text-ice">
+                      {line}
+                    </Text>
+                  ))}
+                </View>
+              ))}
+              <Text className="mt-1 text-xs text-ice/70">{t('recipeDietary.checkLabels')}</Text>
+            </View>
           ) : null}
 
           {error ? (

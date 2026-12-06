@@ -120,6 +120,7 @@
           :readOnly="isWeekReadOnly"
           :profiles="eaterProfiles"
           :recipe-portions="recipePortions"
+          :clashes="clashesByDay[dayMeal.day_of_week] ?? {}"
           @setMeal="(payload) => handleSetMeal(payload, dayMeal.day_of_week)"
           @setEaters="(payload) => handleSetEaters(payload, dayMeal.day_of_week)"
         />
@@ -131,6 +132,7 @@
         v-if="mealDiaryStore.selectedMeal.type !== null || mealDiaryStore.selectedMeal.mealSlotId !== null"
         :meal="mealDiaryStore.selectedMeal.name"
         :recipeId="mealDiaryStore.selectedMeal.recipeId"
+        :clash-rows="selectedMealClash.rows"
         @update:meal="mealDiaryStore.updateSelectedMealName"
         @update:recipeId="mealDiaryStore.updateSelectedMealRecipeId"
         @saveMeal="handleSaveMeal"
@@ -189,7 +191,7 @@ import { useApi } from '~/composables/useApi';
 import { useUserStore } from '~/stores/user';
 import { useFamilyStore } from '~/stores/family';
 import { useRecipeStore } from '~/stores/recipe';
-import { FEATURE_FLAGS, resolveEaters } from '@meal-diary/shared';
+import { FEATURE_FLAGS, resolveEaters, findClashes, describeClashes, clashCounts, clashSignature } from '@meal-diary/shared';
 
 const { pullToRefreshEnabled } = usePullToRefreshEnabled();
 const mealDiaryStore = useMealDiaryStore();
@@ -197,6 +199,7 @@ const userStore = useUserStore();
 const familyStore = useFamilyStore();
 const recipeStore = useRecipeStore();
 const { enabled: whosInEnabled } = useFeatureFlag(FEATURE_FLAGS.whosIn);
+const { enabled: allergenTagsEnabled } = useFeatureFlag(FEATURE_FLAGS.allergenTags);
 const { api } = useApi();
 const { showSuccess } = useToast();
 const { track } = useAnalytics();
@@ -301,8 +304,11 @@ const reviewRows = computed(() => {
 
 const canSelectWeek = (weekStart) => canNavigateToWeek(weekStart);
 
+// Profiles and recipes feed Who's in? and clash warnings
+const profilesNeeded = computed(() => whosInEnabled.value || allergenTagsEnabled.value);
+
 watch(
-  [whosInEnabled, () => userStore.user?.family_group_id],
+  [profilesNeeded, () => userStore.user?.family_group_id],
   ([enabled, familyGroupId]) => {
     if (!enabled || !familyGroupId) return;
     void familyStore.fetchProfiles();
@@ -316,6 +322,86 @@ watch(
 const eaterProfiles = computed(() =>
   whosInEnabled.value && familyStore.profilesLoaded ? familyStore.profiles : []
 );
+
+const clashProfiles = computed(() =>
+  allergenTagsEnabled.value && familyStore.profilesLoaded ? familyStore.profiles : []
+);
+
+const recipesById = computed(() => new Map(recipeStore.recipes.map((recipe) => [recipe.id, recipe])));
+
+const noClash = { clashes: [], rows: [] };
+
+// Who the entry's recipe doesn't suit; eaters only count when Who's in? is on (null = everyone)
+const entryClash = (recipeId, eaterIds) => {
+  const recipe = recipeId ? recipesById.value.get(recipeId) : null;
+  if (!clashProfiles.value.length || !recipe) return noClash;
+  const eaters = resolveEaters(whosInEnabled.value ? eaterIds ?? null : null, clashProfiles.value);
+  const clashes = findClashes(recipe, eaters);
+  return { clashes, rows: describeClashes(clashes, clashProfiles.value, t) };
+};
+
+const LEGACY_SLOT_KEYS = ['breakfast', 'lunch', 'dinner'];
+
+const clashingEntries = computed(() =>
+  mealDiaryStore.weeklyMeals.flatMap((dayMeal) => {
+    const entries = dayMeal.slots?.length
+      ? dayMeal.slots.map((slot) => ({ slotKey: slot.meal_slot_id, recipeId: slot.recipe_id, eaterIds: slot.eater_ids }))
+      : LEGACY_SLOT_KEYS.map((key) => ({ slotKey: key, recipeId: dayMeal[`${key}_recipe_id`], eaterIds: null }));
+    return entries
+      .map((entry) => ({ ...entry, ...entryClash(entry.recipeId, entry.eaterIds), dayMeal }))
+      .filter((entry) => entry.clashes.length);
+  })
+);
+
+const clashesByDay = computed(() => {
+  const byDay = {};
+  for (const { dayMeal, slotKey, rows } of clashingEntries.value) {
+    (byDay[dayMeal.day_of_week] ??= {})[slotKey] = rows;
+  }
+  return byDay;
+});
+
+const selectedMealClash = computed(() => {
+  const { recipeId, dayOfWeek, mealSlotId } = mealDiaryStore.selectedMeal;
+  const slot = mealSlotId == null
+    ? null
+    : mealDiaryStore.weeklyMeals
+      .find((dayMeal) => dayMeal.day_of_week === dayOfWeek)
+      ?.slots?.find((entry) => entry.meal_slot_id === mealSlotId);
+  return entryClash(recipeId, slot?.eater_ids ?? null);
+});
+
+// Recipe on the entry when the picker opened, for diary_clash_overridden
+let openedRecipeId = null;
+const shownClashKeys = new Set();
+
+const trackClashShown = (key, clashes, recipeId, surface) => {
+  if (shownClashKeys.has(key)) return;
+  shownClashKeys.add(key);
+  track('diary_clash_shown', {
+    ...clashCounts(clashes),
+    surface,
+    recipe_reviewed: !!recipesById.value.get(recipeId)?.dietary_reviewed_at,
+  });
+};
+
+watch(
+  clashingEntries,
+  (entries) => {
+    for (const { dayMeal, slotKey, recipeId, clashes } of entries) {
+      const key = `${dayMeal.week_start_date}|${dayMeal.day_of_week}|${slotKey}|${recipeId}|${clashSignature(clashes)}`;
+      trackClashShown(key, clashes, recipeId, 'entry');
+    }
+  },
+  { immediate: true }
+);
+
+watch(selectedMealClash, ({ clashes }) => {
+  if (!clashes.length) return;
+  const { recipeId, dayOfWeek, mealSlotId, type } = mealDiaryStore.selectedMeal;
+  const key = `picker|${resolvedWeekKey.value}|${dayOfWeek}|${mealSlotId ?? type}|${recipeId}|${clashSignature(clashes)}`;
+  trackClashShown(key, clashes, recipeId, 'picker');
+});
 
 const recipePortions = computed(() =>
   Object.fromEntries(recipeStore.recipes.map((recipe) => [recipe.id, recipe.portions ?? null]))
@@ -342,6 +428,7 @@ const handleSetMeal = (payload, dayOfWeek) => {
   const type = typeof payload === 'string' ? payload : payload?.type;
   const mealSlotId = typeof payload === 'object' ? payload?.mealSlotId ?? null : null;
   mealDiaryStore.setSelectedMeal(type, dayOfWeek, mealSlotId);
+  openedRecipeId = mealDiaryStore.selectedMeal.recipeId;
   set_meal_modal.showModal();
 };
 
@@ -368,6 +455,11 @@ const handleMealSlotsSaved = async () => {
 };
 
 const handleSaveMeal = async () => {
+  // Recorded on Save even if the save then fails
+  const { clashes } = selectedMealClash.value;
+  if (clashes.length && mealDiaryStore.selectedMeal.recipeId !== openedRecipeId) {
+    track('diary_clash_overridden', clashCounts(clashes));
+  }
   try {
     await mealDiaryStore.saveMeal();
     track('diary_meal_saved');
