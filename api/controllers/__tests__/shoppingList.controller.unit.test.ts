@@ -94,10 +94,41 @@ describe('shoppingList.controller', () => {
     await addItem(mockRequest({ family_group_id: '9' }, { name: 'Milk' }), missing);
     expect(missing.status).toHaveBeenCalledWith(404);
 
-    vi.mocked(ShoppingListService.bulkAddItems).mockResolvedValue([item(4)] as never);
+    vi.mocked(ShoppingListService.bulkAddItems).mockResolvedValue({
+      created: [item(4)],
+      renamed: [],
+      mergedCount: 0,
+    } as never);
     const bulk = mockResponse();
     await bulkAddItems(mockRequest({ family_group_id: '9' }, { items: [{ name: 'Bread', category: 'bakery' }] }), bulk);
-    expect(bulk.json).toHaveBeenCalled();
+    expect(ShoppingListService.bulkAddItems).toHaveBeenLastCalledWith(9, expect.any(Array), 5, { merge: false });
+    // Without merge the response stays the plain array older clients map by index.
+    expect(bulk.json).toHaveBeenCalledWith([expect.objectContaining({})]);
+    expect(vi.mocked(bulk.json).mock.calls[0][0]).toHaveLength(1);
+
+    vi.mocked(ShoppingListService.bulkAddItems).mockResolvedValue({
+      created: [item(4)],
+      renamed: [item(2)],
+      mergedCount: 2,
+    } as never);
+    const merged = mockResponse();
+    await bulkAddItems(
+      mockRequest({ family_group_id: '9' }, { items: [{ name: 'Onions 200 g' }], merge: true }),
+      merged
+    );
+    expect(ShoppingListService.bulkAddItems).toHaveBeenLastCalledWith(9, expect.any(Array), 5, { merge: true });
+    expect(merged.json).toHaveBeenCalledWith({
+      items: [expect.anything(), expect.anything()],
+      added_count: 1,
+      merged_count: 2,
+    });
+
+    const badMerge = mockResponse();
+    await bulkAddItems(
+      mockRequest({ family_group_id: '9' }, { items: [{ name: 'Milk' }], merge: 'yes' }),
+      badMerge
+    );
+    expect(badMerge.status).toHaveBeenCalledWith(400);
 
     const emptyBatch = mockResponse();
     await bulkAddItems(mockRequest({ family_group_id: 'nope' }, { items: [] }), emptyBatch);

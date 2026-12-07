@@ -119,8 +119,9 @@ export const addItem = async (req: Request, res: Response) => {
 export const bulkAddItems = async (req: Request, res: Response) => {
   try {
     const { family_group_id } = req.params;
-    const { items } = req.body as {
+    const { items, merge } = req.body as {
       items?: { name: string; category?: string | null }[];
+      merge?: unknown;
     };
 
     if (!family_group_id || isNaN(Number(family_group_id))) {
@@ -129,6 +130,10 @@ export const bulkAddItems = async (req: Request, res: Response) => {
 
     if (!Array.isArray(items) || !items.length) {
       return res.status(400).json({ message: 'Items array is required' });
+    }
+
+    if (merge !== undefined && typeof merge !== 'boolean') {
+      return res.status(400).json({ message: 'Merge must be a boolean' });
     }
 
     for (const item of items) {
@@ -143,18 +148,28 @@ export const bulkAddItems = async (req: Request, res: Response) => {
     const user = req.user as User;
 
     try {
-      const createdItems = await ShoppingListService.bulkAddItems(
+      const { created, renamed, mergedCount } = await ShoppingListService.bulkAddItems(
         Number(family_group_id),
         items,
-        Number(user.dataValues.id)
+        Number(user.dataValues.id),
+        { merge: merge === true }
       );
 
       await trackEvent(user.dataValues.id.toString(), 'shopping_list_items_bulk_added', {
         family_group_id: Number(family_group_id),
-        item_count: createdItems.length,
+        item_count: created.length,
+        merged_count: mergedCount,
       });
 
-      res.json(createdItems);
+      // Callers that don't ask to merge get the plain array they always had (offline reconcile maps it by index).
+      if (merge !== true) {
+        return res.json(created);
+      }
+      res.json({
+        items: [...created, ...renamed],
+        added_count: created.length,
+        merged_count: mergedCount,
+      });
     } catch (serviceError) {
       const errorMessage = serviceError instanceof Error ? serviceError.message : 'Failed to add items';
       

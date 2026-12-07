@@ -5,6 +5,7 @@ import {
   mergeKey,
   parseQuantity,
   planShoppingListMerge,
+  SHOPPING_ITEM_NAME_MAX_LENGTH,
   type MergeableShoppingItem,
 } from '../merge.ts';
 
@@ -151,5 +152,14 @@ describe('planShoppingListMerge', () => {
     const plan = planShoppingListMerge(existing, incoming);
     expect(JSON.stringify({ existing, incoming })).toBe(before);
     expect(plan.creates[0]).not.toBe(incoming[0]);
+  });
+
+  it('adds a separate item when the merged name would be too long for the column', () => {
+    const base = 'x'.repeat(SHOPPING_ITEM_NAME_MAX_LENGTH - 10);
+    const existing = [{ id: 1, name: `${base} (1 g)` }];
+    const plan = planShoppingListMerge(existing, [{ name: `${base} 2 tbsp` }, { name: `${base} 3 tsp` }]);
+    expect(plan.updates).toEqual([]);
+    expect(plan.mergedCount).toBe(0);
+    expect(plan.creates.map((item) => item.name)).toEqual([`${base} 2 tbsp`, `${base} 3 tsp`]);
   });
 });

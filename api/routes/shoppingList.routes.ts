@@ -253,9 +253,12 @@ router.post('/:family_group_id/items', async (req, res, next) => {
  *                       type: string
  *                       enum: [meat, fruit_veg, dairy, bakery, canned, other]
  *                       description: Optional category; auto-categorized from name when omitted
+ *               merge:
+ *                 type: boolean
+ *                 description: Fold items matching an unchecked item (or each other) into its name, adding quantities
  *     responses:
  *       200:
- *         description: The newly created items
+ *         description: The newly created items (an array), or with merge true { items (created and renamed), added_count, merged_count }
  *       400:
  *         description: Validation error
  *       404:

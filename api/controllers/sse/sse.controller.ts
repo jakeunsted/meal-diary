@@ -73,7 +73,7 @@ export const subscribeFamilySse = (req: Request, res: Response): void => {
   try {
     const latestEvents = getLatestFamilyEvents(familyGroupId);
     const shoppingList = latestEvents.filter((event) =>
-      ['add-item', 'delete-item', 'check-item', 'uncheck-item', 'move-item'].includes(event.type)
+      ['add-item', 'delete-item', 'check-item', 'uncheck-item', 'move-item', 'rename-item'].includes(event.type)
     );
     const mealDiary = latestEvents.filter((event) => event.type === 'update-daily-meal');
     deliver('initial', { shoppingList, mealDiary });

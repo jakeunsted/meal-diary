@@ -99,6 +99,8 @@ function applyShoppingListEvent(
         category: item.category ?? nextItems[index].category,
         position: item.position,
       };
+    } else if (eventType === 'rename-item') {
+      nextItems[index] = { ...nextItems[index], name: item.name };
     } else {
       return shoppingList;
     }
@@ -195,7 +197,8 @@ export function applyFamilyRealtimeEvent(
     eventType === 'delete-item' ||
     eventType === 'check-item' ||
     eventType === 'uncheck-item' ||
-    eventType === 'move-item'
+    eventType === 'move-item' ||
+    eventType === 'rename-item'
   ) {
     applyShoppingListEvent(
       queryClient,

@@ -33,6 +33,9 @@ export interface ShoppingListMergePlan<T extends { name: string }> {
   mergedCount: number;
 }
 
+/** Matches the shopping_list_items.name column; a merge that would pass it adds a separate item instead. */
+export const SHOPPING_ITEM_NAME_MAX_LENGTH = 300;
+
 const TERM_PATTERN = /^(\d+(?:\.\d+)?)\s*([\p{L}.]+)?$/u;
 const LEADING_PATTERN = /^(\d+(?:\.\d+)?)\s*(g|kg|ml|l|tsp|tbsp|oz|lb)?\s+(.+)$/i;
 const TRAILING_PATTERN = /^(.+)\s+(\d+(?:\.\d+)?)\s*(\p{L}+)?$/u;
@@ -137,22 +140,27 @@ export function planShoppingListMerge<T extends { name: string }>(
     const key = mergeKey(item.name);
     const target = key ? targetByKey.get(key) : undefined;
     if (target) {
-      const current = workingNames.get(target) ?? target.name;
-      workingNames.set(target, mergeItemNames(current, item.name));
-      mergedCount++;
-      continue;
+      const merged = mergeItemNames(workingNames.get(target) ?? target.name, item.name);
+      if (merged.length <= SHOPPING_ITEM_NAME_MAX_LENGTH) {
+        workingNames.set(target, merged);
+        mergedCount++;
+        continue;
+      }
     }
 
     const pending = key ? createByKey.get(key) : undefined;
     if (pending) {
-      pending.name = mergeItemNames(pending.name, item.name);
-      mergedCount++;
-      continue;
+      const merged = mergeItemNames(pending.name, item.name);
+      if (merged.length <= SHOPPING_ITEM_NAME_MAX_LENGTH) {
+        pending.name = merged;
+        mergedCount++;
+        continue;
+      }
     }
 
     const copy = { ...item };
     creates.push(copy);
-    if (key) {
+    if (key && !createByKey.has(key)) {
       createByKey.set(key, copy);
     }
   }

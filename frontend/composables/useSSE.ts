@@ -125,6 +125,26 @@ export const useSSE = () => {
             shoppingListStore.saveToLocalStorage();
           }
         },
+        'rename-item': (data) => {
+          // Another member's recipe add merged into this item ("Onions (300 g)" → "Onions (500 g)")
+          if (data.actorUserId != null && data.actorUserId === authStore.user?.id) return;
+
+          if (!shoppingListStore.shoppingList || !data.item?.id) {
+            return;
+          }
+
+          const index = shoppingListStore.shoppingList.items.findIndex(
+            item => item.id === data.item.id
+          );
+
+          if (index !== -1) {
+            shoppingListStore.shoppingList.items[index] = {
+              ...shoppingListStore.shoppingList.items[index],
+              name: data.item.name
+            };
+            shoppingListStore.saveToLocalStorage();
+          }
+        },
 
         // Meal diary events
         'update-daily-meal': (data) => mealDiaryStore.handleDailyMealUpdate(data.dailyMeal),

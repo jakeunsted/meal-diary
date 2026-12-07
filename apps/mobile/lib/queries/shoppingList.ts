@@ -1,6 +1,7 @@
 import {
   categorizeShoppingItemName,
   isShoppingCategory,
+  planShoppingListMerge,
   type ShoppingCategory,
 } from '@meal-diary/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
@@ -72,6 +73,65 @@ export async function bulkAddShoppingListItems(
     body: { items },
     timeoutMs: SHOPPING_LIST_TIMEOUT_MS,
   });
+}
+
+export interface BulkAddShoppingListResult {
+  items: ShoppingListItem[];
+  addedCount: number;
+  mergedCount: number;
+}
+
+/** Recipe adds: duplicates fold into unchecked items server-side ("Onions (300 g)" + "Onions 200 g"). */
+export async function bulkAddShoppingListItemsMerged(
+  familyGroupId: number,
+  items: BulkShoppingListItemPayload[]
+): Promise<BulkAddShoppingListResult> {
+  const result = await apiFetch<
+    { items: ShoppingListItem[]; added_count: number; merged_count: number } | ShoppingListItem[]
+  >(`/shopping-list/${familyGroupId}/items/bulk`, {
+    method: 'POST',
+    body: { items, merge: true },
+    timeoutMs: SHOPPING_LIST_TIMEOUT_MS,
+  });
+  // An API without merge support ignores the flag and answers with the plain array.
+  if (Array.isArray(result)) {
+    return { items: result, addedCount: result.length, mergedCount: 0 };
+  }
+  return { items: result.items, addedCount: result.added_count, mergedCount: result.merged_count };
+}
+
+/** Same plan the server makes, against the cached list, so the optimistic list and offline toast match it. */
+export function previewShoppingListAdd(
+  shoppingList: ShoppingList | undefined,
+  items: BulkShoppingListItemPayload[]
+) {
+  return planShoppingListMerge(shoppingList?.items ?? [], items);
+}
+
+/**
+ * Swap the optimistic temp items for the server's, take the server's copy of renamed items,
+ * and undo a preview rename the server didn't make (the list changed meanwhile).
+ */
+export function applyBulkAddResult(
+  items: ShoppingListItem[],
+  serverItems: ShoppingListItem[],
+  context: { tempIds: string[]; renamedIds: string[]; previousItems: ShoppingListItem[] }
+): ShoppingListItem[] {
+  const tempIds = new Set(context.tempIds);
+  const serverById = new Map(serverItems.map((item) => [String(item.id), item]));
+  const previousById = new Map(context.previousItems.map((item) => [String(item.id), item]));
+  const undo = new Set(context.renamedIds.filter((id) => !serverById.has(id)));
+  const kept = items
+    .filter((item) => !tempIds.has(String(item.id)))
+    .map((item) => {
+      const id = String(item.id);
+      const server = serverById.get(id);
+      if (server) return server;
+      if (undo.has(id)) return { ...item, name: previousById.get(id)?.name ?? item.name };
+      return item;
+    });
+  const keptIds = new Set(kept.map((item) => String(item.id)));
+  return [...kept, ...serverItems.filter((item) => !keptIds.has(String(item.id)))];
 }
 
 export async function deleteShoppingListItem(
@@ -521,18 +581,28 @@ export function useBulkAddShoppingListItems() {
     mutationFn: async ({
       familyGroupId,
       items,
+      merge = false,
     }: {
       familyGroupId: number;
       items: BulkShoppingListItemPayload[];
-    }) => {
-      return commitShoppingListWrite(queryClient, familyGroupId, () =>
-        bulkAddShoppingListItems(familyGroupId, items)
-      );
+      merge?: boolean;
+    }): Promise<BulkAddShoppingListResult> => {
+      return commitShoppingListWrite(queryClient, familyGroupId, async () => {
+        if (merge) {
+          return bulkAddShoppingListItemsMerged(familyGroupId, items);
+        }
+        const created = await bulkAddShoppingListItems(familyGroupId, items);
+        return { items: created, addedCount: created.length, mergedCount: 0 };
+      });
     },
-    onMutate: async ({ familyGroupId, items }) => {
+    onMutate: async ({ familyGroupId, items: incoming, merge = false }) => {
       const queryKey = shoppingListKeys.family(familyGroupId);
       await queryClient.cancelQueries({ queryKey });
       const previous = queryClient.getQueryData<ShoppingList>(queryKey);
+      // Offline, these renames reach the server through the normal reconcile (rename + plain adds).
+      const plan = merge ? previewShoppingListAdd(previous, incoming) : null;
+      const items = plan ? plan.creates : incoming;
+      const renames = new Map((plan?.updates ?? []).map((update) => [String(update.id), update.name]));
       const tempIds = items.map(() => generateTempShoppingListItemId());
 
       setShoppingListQueryData(queryClient, familyGroupId, (shoppingList) => {
@@ -540,7 +610,14 @@ export function useBulkAddShoppingListItems() {
           return shoppingList;
         }
 
-        let draft = shoppingList;
+        let draft: ShoppingList = renames.size
+          ? {
+              ...shoppingList,
+              items: shoppingList.items.map((item) =>
+                renames.has(String(item.id)) ? { ...item, name: renames.get(String(item.id)) ?? item.name } : item
+              ),
+            }
+          : shoppingList;
         for (let index = 0; index < items.length; index += 1) {
           const item = items[index];
           if (!item) {
@@ -557,15 +634,17 @@ export function useBulkAddShoppingListItems() {
         return draft;
       });
 
-      return { previous, tempIds };
+      return { previous, tempIds, renamedIds: [...renames.keys()] };
     },
-    onSuccess: (createdItems, { familyGroupId }, context) => {
-      const tempIds = new Set(context?.tempIds ?? []);
+    onSuccess: (result, { familyGroupId }, context) => {
       setShoppingListQueryData(queryClient, familyGroupId, (shoppingList) =>
-        updateShoppingListItems(shoppingList, (items) => [
-          ...items.filter((item) => !tempIds.has(String(item.id))),
-          ...createdItems,
-        ])
+        updateShoppingListItems(shoppingList, (items) =>
+          applyBulkAddResult(items, result.items, {
+            tempIds: context?.tempIds ?? [],
+            renamedIds: context?.renamedIds ?? [],
+            previousItems: context?.previous?.items ?? [],
+          })
+        )
       );
       void rememberCleanServerCopy(queryClient, familyGroupId);
     },

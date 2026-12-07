@@ -194,6 +194,7 @@ const { t } = useI18n();
 const familyStore = useFamilyStore();
 const { enabled: allergenTagsEnabled } = useFeatureFlag(FEATURE_FLAGS.allergenTags);
 const { enabled: whosInEnabled } = useFeatureFlag(FEATURE_FLAGS.whosIn);
+const { enabled: mergeOnAddEnabled } = useFeatureFlag(FEATURE_FLAGS.mergeOnAdd);
 
 // Clashes need every family profile
 // ponytail: refetches on each visit so clashes see other members' edits; the last list stays usable meanwhile.
@@ -306,18 +307,28 @@ const handleConfirmAddToShoppingList = async (selectedKeys: string[]) => {
     const familyGroupId = userStore.user.family_group_id;
     const items = buildShoppingListItemsFromRecipe(selectedIngredients);
 
-    await api(`/api/shopping-list/${familyGroupId}/items/bulk`, {
-      method: 'POST',
-      silent: true,
-      body: {
-        items
+    const merge = mergeOnAddEnabled.value;
+    const result = await api<{ added_count: number; merged_count: number } | unknown[]>(
+      `/api/shopping-list/${familyGroupId}/items/bulk`,
+      {
+        method: 'POST',
+        silent: true,
+        body: merge ? { items, merge } : { items },
       }
-    });
+    );
 
     track('recipe_added_to_shopping_list', { item_count: items.length });
     addToShoppingListModalRef.value?.closeModal();
     const { showSuccess } = useToast();
-    showSuccess('Ingredients added to shopping list!');
+    const merged = !Array.isArray(result) && result ? result.merged_count : 0;
+    const added = !Array.isArray(result) && result ? result.added_count : items.length;
+    showSuccess(
+      merged === 0
+        ? t('recipeDetail.addedToShoppingList', { count: added }, added)
+        : added === 0
+          ? t('recipeDetail.mergedIntoList', { merged })
+          : t('recipeDetail.addedAndMerged', { added, merged })
+    );
   } catch (error) {
     const entitlementError = extractEntitlementError(error);
     if (entitlementError?.feature === 'recipe_to_shopping_list') {

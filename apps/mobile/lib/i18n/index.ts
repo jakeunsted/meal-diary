@@ -196,7 +196,10 @@ const resources = {
         selectAll: 'Select all',
         deselectAll: 'Deselect all',
         addToList: 'Add to list',
-        addedToShoppingList: 'Ingredients added to shopping list!',
+        addedToShoppingList_one: 'Added {{count}} item to your shopping list',
+        addedToShoppingList_other: 'Added {{count}} items to your shopping list',
+        addedAndMerged: 'Added {{added}}, merged {{merged}} into items already on your list',
+        mergedIntoList: 'Merged {{merged}} into items already on your list',
         addToShoppingListFailed: 'Failed to add ingredients to shopping list',
         deleteConfirm:
           'Are you sure you want to delete this recipe? It will also be removed from any meal diary entries.',

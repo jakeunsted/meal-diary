@@ -14,6 +14,7 @@ const shoppingListFindOne = vi.fn();
 const itemFindOne = vi.fn();
 const itemCreate = vi.fn();
 const itemMax = vi.fn();
+const itemFindAll = vi.fn();
 
 vi.mock('../../db/models/ShoppingList.model.ts', () => ({
   default: {
@@ -27,11 +28,12 @@ vi.mock('../../db/models/ShoppingListItem.model.ts', () => ({
     findOne: (...args: unknown[]) => itemFindOne(...args),
     create: (...args: unknown[]) => itemCreate(...args),
     max: (...args: unknown[]) => itemMax(...args),
+    findAll: (...args: unknown[]) => itemFindAll(...args),
   },
 }));
 
 import { sendShoppingListItemWebhook } from '../../services/webhook.service.ts';
-import { addItem, bulkDeleteItems, bulkUpdateItems, reorderItems, updateItem } from '../shoppingList.service.ts';
+import { addItem, bulkAddItems, bulkDeleteItems, bulkUpdateItems, reorderItems, updateItem } from '../shoppingList.service.ts';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -209,5 +211,67 @@ describe('ShoppingList Service categories', () => {
         5
       );
     });
+  });
+});
+
+describe('bulkAddItems merge', () => {
+  const stored = (id: number, name: string) => {
+    const values: Record<string, unknown> = { id, name };
+    return {
+      get: (key: string) => values[key],
+      update: vi.fn(async (changes: Record<string, unknown>) => Object.assign(values, changes)),
+    };
+  };
+
+  beforeEach(() => {
+    shoppingListFindOne.mockResolvedValue({ get: (key: string) => (key === 'id' ? 10 : null) });
+    itemMax.mockResolvedValue(null);
+    itemCreate.mockImplementation(async (values: Record<string, unknown>) => ({
+      get: (key: string) => values[key],
+      ...values,
+    }));
+  });
+
+  it('folds matches into unchecked items and within the batch', async () => {
+    const onions = stored(1, 'Onions (300 g)');
+    itemFindAll.mockResolvedValue([onions]);
+
+    const result = await bulkAddItems(
+      1,
+      [{ name: 'Onions 200 g' }, { name: '2 onions' }, { name: 'Milk 1 l' }, { name: 'Milk 500 ml' }],
+      5,
+      { merge: true }
+    );
+
+    expect(itemFindAll).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { shopping_list_id: 10, checked: false, deleted: false },
+      })
+    );
+    // Overlapping merge adds for one list wait for each other instead of overwriting names.
+    expect(shoppingListFindOne).toHaveBeenCalledWith(expect.objectContaining({ lock: 'UPDATE' }));
+    expect(onions.update).toHaveBeenCalledWith({ name: 'Onions (500 g + 2)' }, expect.anything());
+    expect(result.renamed).toEqual([onions]);
+    expect(result.created.map((item) => item.get('name'))).toEqual(['Milk (1 l + 500 ml)']);
+    expect(result.mergedCount).toBe(3);
+    expect(sendShoppingListItemWebhook).toHaveBeenCalledWith(1, 'rename-item', onions, 5);
+    expect(sendShoppingListItemWebhook).toHaveBeenCalledWith(1, 'add-item', expect.anything(), 5);
+  });
+
+  it('never merges into checked or deleted items (they are not loaded)', async () => {
+    itemFindAll.mockResolvedValue([]);
+
+    const result = await bulkAddItems(1, [{ name: 'Onions 200 g' }], 5, { merge: true });
+
+    expect(result).toMatchObject({ renamed: [], mergedCount: 0 });
+    expect(result.created).toHaveLength(1);
+  });
+
+  it('adds every item as-is without merge', async () => {
+    const result = await bulkAddItems(1, [{ name: 'Onions' }, { name: 'Onions' }], 5);
+
+    expect(itemFindAll).not.toHaveBeenCalled();
+    expect(result.created).toHaveLength(2);
+    expect(result.mergedCount).toBe(0);
   });
 });

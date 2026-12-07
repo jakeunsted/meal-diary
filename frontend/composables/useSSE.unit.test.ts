@@ -71,6 +71,8 @@ describe('useSSE', () => {
     expect(items[0].checked).toBe(true);
     captured['move-item']({ actorUserId: 8, item: { id: 1, category: 'dairy', position: 2 } });
     expect(items[0]).toEqual(expect.objectContaining({ category: 'dairy', position: 2 }));
+    captured['rename-item']({ actorUserId: 8, item: { id: 1, name: 'Onions (500 g)' } });
+    expect(items[0]).toEqual(expect.objectContaining({ name: 'Onions (500 g)', category: 'dairy' }));
     captured['delete-item']({ actorUserId: 8, item: { id: 1 } });
     expect(shoppingListStore.shoppingList.items).toHaveLength(0);
     expect(shoppingListStore.saveToLocalStorage).toHaveBeenCalled();

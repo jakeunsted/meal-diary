@@ -2,6 +2,7 @@ import { Transaction } from 'sequelize';
 import {
   categorizeShoppingItemName,
   isShoppingCategory,
+  planShoppingListMerge,
   type ShoppingCategory,
 } from '@meal-diary/shared';
 import sequelize from '../db/models/index.ts';
@@ -157,24 +158,30 @@ export const addItem = async (
 /**
  * Add multiple items to a shopping list in a single operation.
  * All items are appended to the end of their respective categories.
+ * With `merge`, incoming items that match an unchecked item (or each other) are folded
+ * into its name instead of being added again ("Onions (300 g)" + "Onions 200 g" → "Onions (500 g)").
  * @param {number} familyGroupId - Family group ID
  * @param {{ name: string; category?: ShoppingCategory | string | null }[]} items - Items to add
  * @param {number} createdBy - User ID who created the items
- * @returns {Promise<ShoppingListItem[]>} Created shopping list items
+ * @param {{ merge?: boolean }} [options] - Merge duplicates into existing items
+ * @returns Created items, renamed existing items and how many incoming items were merged
  */
 export const bulkAddItems = async (
   familyGroupId: number,
   items: { name: string; category?: ShoppingCategory | string | null }[],
-  createdBy: number
-): Promise<ShoppingListItem[]> => {
+  createdBy: number,
+  options: { merge?: boolean } = {}
+): Promise<{ created: ShoppingListItem[]; renamed: ShoppingListItem[]; mergedCount: number }> => {
   if (!items.length) {
-    return [];
+    return { created: [], renamed: [], mergedCount: 0 };
   }
 
   return await sequelize.transaction(async (t: Transaction) => {
     const shoppingList = await ShoppingList.findOne({
       where: { family_group_id: familyGroupId },
       transaction: t,
+      // Merges write absolute names, so overlapping merge adds for one list must not read the same items.
+      ...(options.merge ? { lock: Transaction.LOCK.UPDATE } : {}),
     });
 
     if (!shoppingList) {
@@ -182,9 +189,36 @@ export const bulkAddItems = async (
     }
 
     const shoppingListId = Number(shoppingList.get('id'));
-    const createdItems: ShoppingListItem[] = [];
+    let toCreate = items;
+    let mergedCount = 0;
+    const renamed: ShoppingListItem[] = [];
 
-    for (const payload of items) {
+    if (options.merge) {
+      const existing = await ShoppingListItem.findAll({
+        where: { shopping_list_id: shoppingListId, checked: false, deleted: false },
+        order: [['id', 'ASC']],
+        transaction: t,
+      });
+      const byId = new Map(existing.map((item) => [Number(item.get('id')), item]));
+      const plan = planShoppingListMerge(
+        existing.map((item) => ({ id: Number(item.get('id')), name: String(item.get('name')) })),
+        items
+      );
+      toCreate = plan.creates;
+      mergedCount = plan.mergedCount;
+
+      for (const update of plan.updates) {
+        const item = byId.get(Number(update.id));
+        if (!item) continue;
+        await item.update({ name: update.name }, { transaction: t });
+        renamed.push(item);
+        await sendShoppingListItemWebhook(familyGroupId, 'rename-item', item, createdBy);
+      }
+    }
+
+    const created: ShoppingListItem[] = [];
+
+    for (const payload of toCreate) {
       const resolvedCategory = resolveItemCategory(payload.name, payload.category);
       const nextPosition = await nextPositionInCategory(shoppingListId, resolvedCategory, t);
 
@@ -199,7 +233,7 @@ export const bulkAddItems = async (
         { transaction: t }
       );
 
-      createdItems.push(item);
+      created.push(item);
 
       await sendShoppingListItemWebhook(
         familyGroupId,
@@ -209,7 +243,7 @@ export const bulkAddItems = async (
       );
     }
 
-    return createdItems;
+    return { created, renamed, mergedCount };
   });
 };
 
