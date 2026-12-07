@@ -322,6 +322,9 @@ const handleConfirmAddToShoppingList = async (selectedKeys: string[]) => {
     const { showSuccess } = useToast();
     const merged = !Array.isArray(result) && result ? result.merged_count : 0;
     const added = !Array.isArray(result) && result ? result.added_count : items.length;
+    if (merged > 0) {
+      track('shopping_items_merged', { merged_count: merged });
+    }
     showSuccess(
       merged === 0
         ? t('recipeDetail.addedToShoppingList', { count: added }, added)
