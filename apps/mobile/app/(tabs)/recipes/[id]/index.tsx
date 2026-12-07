@@ -179,10 +179,16 @@ export default function RecipeDetailScreen() {
       const result = await bulkAddShoppingListItemsMutation.mutateAsync({ familyGroupId, items, merge });
       captureEvent('recipe_added_to_shopping_list', { item_count: items.length });
       setIsAddToShoppingListModalVisible(false);
+      if (result.mergedCount > 0) {
+        captureEvent('shopping_items_merged', { merged_count: result.mergedCount });
+      }
       setAddToShoppingListMessage(addedMessage(result.addedCount, result.mergedCount));
     } catch (error) {
       if (isShoppingListOfflineQueuedError(error) || isNetworkError(error)) {
         captureEvent('recipe_added_to_shopping_list', { item_count: items.length });
+        if (preview && preview.mergedCount > 0) {
+          captureEvent('shopping_items_merged', { merged_count: preview.mergedCount });
+        }
         setIsAddToShoppingListModalVisible(false);
         setAddToShoppingListMessage(
           addedMessage(preview?.creates.length ?? items.length, preview?.mergedCount ?? 0)

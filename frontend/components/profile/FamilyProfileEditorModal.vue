@@ -297,6 +297,7 @@ const handleSave = async () => {
         track('family_profile_created', {
           age_band: created.age_band,
           has_allergens: created.allergens.length > 0,
+          has_account: created.user_id != null,
           family_group_id: created.family_group_id,
         });
       }
