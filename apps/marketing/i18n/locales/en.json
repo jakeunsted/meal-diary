@@ -27,7 +27,8 @@
     "privacy": "Privacy policy",
     "terms": "Terms of use",
     "cookiePreferences": "Cookie preferences",
-    "copyright": "© {year} Meal Diary. All rights reserved."
+    "copyright": "© {year} Meal Diary. All rights reserved.",
+    "guides": "Guides"
   },
   "cta": {
     "openWebApp": "Open web app",
@@ -40,13 +41,13 @@
   },
   "home": {
     "seo": {
-      "title": "Meal Diary — shared weekly meal planner for households",
-      "description": "Plan the week together, keep recipes in one place (including import from URL), and shop from an aisle-sorted list. Free for families of up to four; Family Plus when you need more."
+      "title": "Meal Diary — family meal planner for allergies, diets and fussy eaters",
+      "description": "Plan meals the whole family can eat. Add everyone's allergies, diets and dislikes once, see clash warnings, scale servings to who's eating and merge your shopping list. Free for families of up to four."
     },
     "hero": {
       "brand": "Meal Diary",
-      "title": "The shared meal diary your household actually uses",
-      "subtitle": "Plan breakfast, lunch and dinner for the week, cook from your recipe book, and tick off shopping by aisle — all in one place.",
+      "title": "Plan meals the whole family can eat",
+      "subtitle": "Add everyone's allergies, diets and dislikes once. Meal Diary flags meals that clash, scales servings to who's eating, and merges duplicates on your shopping list. Free for families of up to four.",
       "primaryCta": "Open web app"
     },
     "story": {
@@ -54,10 +55,15 @@
       "body": "Meal Diary is built for households who share one kitchen. Put the week on the diary, keep favourite recipes ready (or import them from a website), then generate a shopping list you can sort by aisle."
     },
     "sections": {
+      "clash": {
+        "title": "Know before you cook",
+        "body": "Recipes suggest likely allergens from their ingredients for you to confirm. If a recipe doesn't suit someone in the family, it says who and why. Suggestions can miss things, so always check labels.",
+        "alt": "Meal Diary recipe screen for creamy chicken pasta, tagged with gluten and milk, warning that it doesn't suit Mia (milk allergy) or Leo (vegetarian)"
+      },
       "diary": {
         "title": "See the week at a glance",
-        "body": "Navigate weeks, expand a day, and set breakfast, lunch and dinner together. Everyone in the family group sees the same plan.",
-        "alt": "Meal Diary mobile screenshot showing a weekly meal plan with Saturday expanded"
+        "body": "Navigate weeks, expand a day, and set breakfast, lunch and dinner together. Plans changed? Drag a meal to another day. Everyone in the family group sees the same plan.",
+        "alt": "Meal Diary week view on a phone, with dinner set for Monday and Tuesday, who's eating each meal, and a clash warning on Monday"
       },
       "recipes": {
         "title": "A recipe book that grows with you",
@@ -71,21 +77,28 @@
       },
       "shopping": {
         "title": "Shop by aisle, not by chaos",
-        "body": "Your shared shopping list groups items by category — meat, fruit & veg, dairy and more — so the supermarket trip stays calm.",
-        "alt": "Meal Diary shopping list screenshot with aisle category filters"
+        "body": "Your shared shopping list groups items by category — meat, fruit & veg, dairy and more. Add a recipe that needs onions when onions are already on the list, and they're merged with the quantities added up.",
+        "alt": "Meal Diary shopping list grouped by aisle, with chicken breast, onions, double cream, kidney beans and penne pasta"
       }
     },
     "sharing": {
       "title": "Built for family groups",
       "body": "Create or join a household, share one diary and one shopping list, and stop chasing messages about what’s for dinner."
     },
-    "trust": {
-      "title": "Privacy-minded by design",
-      "body": "Optional analytics (Google Analytics and PostHog) only run after you accept them. Essential cookies keep the site working and remember your cookie choice — nothing analytics-related loads until you allow it."
-    },
     "finalCta": {
       "title": "Ready to plan this week?",
       "body": "Open the web app to create your household diary. Native apps are coming soon."
+    },
+    "family": {
+      "title": "Everyone's needs in one place",
+      "body": "Give each person a profile — adults, teens, children and toddlers, with or without their own account.",
+      "points": {
+        "profiles": "Record allergies from the UK's 14 major allergens, diets such as vegetarian or halal, and foods someone won't eat.",
+        "clashes": "See a warning on a recipe or a planned meal when it clashes with someone who's eating it.",
+        "whosIn": "Choose who's in for each meal, and servings scale to match — a child counts as half."
+      },
+      "note": "Warnings use the tags you add. Always check ingredient labels.",
+      "link": "How family profiles work"
     }
   },
   "features": {
@@ -95,7 +108,7 @@
         "description": "Weekly meal diary, recipe book with URL import, and an aisle-sorted shopping list — shared with your household."
       },
       "title": "Everything you need to plan the week",
-      "subtitle": "Three pillars that work together: diary, recipes, and shopping.",
+      "subtitle": "Four parts that work together: family profiles, diary, recipes and shopping.",
       "cards": {
         "diary": {
           "title": "Meal diary",
@@ -108,6 +121,10 @@
         "shopping": {
           "title": "Shopping list",
           "body": "A shared list sorted by aisle so shopping stays organised."
+        },
+        "family": {
+          "title": "Family profiles",
+          "body": "Allergies, diets and dislikes for everyone, with clash warnings and servings that match who's eating."
         }
       }
     },
@@ -124,7 +141,7 @@
         "two": "Day-by-day breakfast, lunch and dinner",
         "three": "Shared with your household family group"
       },
-      "alt": "Screenshot of the Meal Diary week view on a phone"
+      "alt": "Screenshot of the Meal Diary week view on a phone, showing who's eating each meal"
     },
     "recipes": {
       "seo": {
@@ -155,7 +172,32 @@
         "two": "Shared with your household",
         "three": "Quick add for anything you still need"
       },
-      "alt": "Screenshot of the Meal Diary shopping list with aisle categories"
+      "alt": "Screenshot of the Meal Diary shopping list grouped by aisle"
+    },
+    "family": {
+      "seo": {
+        "title": "Family profiles, allergy and diet warnings — Meal Diary",
+        "description": "Add a profile for everyone in the family with their allergies, diets and dislikes. Meal Diary warns you when a recipe or planned meal clashes and scales servings to who's eating."
+      },
+      "title": "Family profiles",
+      "subtitle": "Plan once for everyone — including the one who won't touch mushrooms.",
+      "body": "Add a profile for each person in your household, whether or not they have their own account. Meal Diary uses those profiles to warn you about clashes and to work out how much to cook.",
+      "points": {
+        "one": "Age bands for adults, teens, children and toddlers",
+        "two": "The UK's 14 major allergens, plus diets such as vegetarian, vegan, gluten-free and halal",
+        "three": "Dislikes, so fussy eaters are flagged too",
+        "four": "Recipes suggest likely allergens from their ingredients for you to confirm",
+        "five": "Clash warnings on recipes and on meals in the diary",
+        "six": "Who's in? for each meal, with servings scaled to match"
+      },
+      "consent": "Allergies and diets are health information, so we ask for explicit consent before saving them, and you can remove them at any time.",
+      "note": "Warnings are only as good as the tags on your recipes. Always check ingredient labels, especially for serious allergies.",
+      "profilesAlt": "Meal Diary family profiles on a phone: Sam (adult), Mia (child, milk allergy), Leo (teen, vegetarian) and Alex (adult)",
+      "clashAlt": "Meal Diary recipe screen for creamy chicken pasta, tagged with gluten and milk, warning that it doesn't suit Mia (milk allergy) or Leo (vegetarian)",
+      "clashTitle": "Warnings where you plan",
+      "clashBody": "Open a recipe and see straight away if it doesn't suit someone, and why. Planned meals show the same warning in the diary.",
+      "profilesTitle": "Everyone you cook for, in one place",
+      "profilesBody": "Each profile has an age band, a portion size, and any allergies, diets or dislikes. Kids don't need their own account."
     }
   },
   "pricing": {
@@ -241,5 +283,429 @@
   "screenshot": {
     "placeholder": "Screenshot unavailable",
     "loading": "Loading screenshot"
+  },
+  "guides": {
+    "label": "Guide",
+    "howTitle": "How Meal Diary helps",
+    "faqTitle": "Questions",
+    "note": "Meal Diary warns you using the allergens and ingredients you record. It can't guarantee a meal is safe — always check ingredient labels, and follow medical advice for serious allergies.",
+    "nutFree": {
+      "nav": "Nut-free family meal plan",
+      "seo": {
+        "title": "Nut-free family meal plan — plan the week with Meal Diary",
+        "description": "Plan a nut-free week for your family. Record peanut and tree nut allergies once, get warnings on recipes and meals that clash, and share the plan with everyone. Free for families of up to four."
+      },
+      "title": "A nut-free family meal plan that everyone can follow",
+      "intro": "When someone in the family has a peanut or tree nut allergy, every meal needs a second look. Meal Diary keeps the allergy on their profile, so the whole household plans with it in mind — not just the person who remembers.",
+      "points": {
+        "one": "Add peanuts and tree nuts to a family member's profile once.",
+        "two": "Recipes that list nuts are flagged, and likely allergens are suggested from ingredients for you to confirm.",
+        "three": "Plan the week in a shared diary and see a warning if a meal clashes with someone who's eating it.",
+        "four": "Filter your recipe book to meals that are safe for everyone."
+      },
+      "faq": {
+        "free": {
+          "q": "Is Meal Diary free?",
+          "a": "Yes. Family profiles, allergy warnings, the shared diary and the shopping list are free for families of up to four accounts. Profiles for children without an account don't count towards that."
+        },
+        "both": {
+          "q": "Does it cover peanuts and tree nuts separately?",
+          "a": "Yes. Peanuts and tree nuts are separate allergens, as they are on UK food labels, so you can record one or both."
+        },
+        "shared": {
+          "q": "Will everyone in the family see the warnings?",
+          "a": "Yes. Everyone in your family group shares the same diary and recipe book, so the warnings show for whoever is planning."
+        },
+        "safe": {
+          "q": "Does a missing warning mean a meal is nut-free?",
+          "a": "No. Warnings come from the tags on your recipes. Always check the labels on the ingredients you buy."
+        }
+      }
+    },
+    "pickyEaters": {
+      "nav": "Meal planner for picky eaters",
+      "seo": {
+        "title": "Meal planner for picky eaters — Meal Diary",
+        "description": "Plan family meals around fussy eaters. Record each person's dislikes, see who a meal won't suit before you cook, and scale servings to who's eating. Free for families of up to four."
+      },
+      "title": "A meal planner for families with picky eaters",
+      "intro": "One child won't eat mushrooms, another won't touch fish, and someone's just gone vegetarian. Meal Diary remembers all of it, so planning the week doesn't start with a list of who eats what.",
+      "points": {
+        "one": "Add dislikes to each person's profile, like mushrooms or spicy food.",
+        "two": "Meals planned from a recipe show a note when an ingredient matches something someone doesn't eat.",
+        "three": "Choose who's in for each meal — servings scale so you cook the right amount.",
+        "four": "Swap meals between days with a drag when plans change."
+      },
+      "faq": {
+        "how": {
+          "q": "How does Meal Diary know what someone dislikes?",
+          "a": "You add dislikes to their profile. When a meal in the diary uses a recipe with a matching ingredient, Meal Diary shows a note for that person."
+        },
+        "kids": {
+          "q": "Do children need their own account?",
+          "a": "No. Add a profile for them without an account. Only accounts count towards the free plan's four."
+        },
+        "servings": {
+          "q": "What if not everyone is eating?",
+          "a": "Choose who's in for that meal. Servings scale to the people eating, with children counted as half a portion."
+        },
+        "free": {
+          "q": "Is it free?",
+          "a": "Yes, for families of up to four accounts, including profiles, warnings, the shared diary and the shopping list."
+        }
+      }
+    },
+    "allergies": {
+      "nav": "Family meal planner with allergies",
+      "seo": {
+        "title": "Family meal planner for allergies (all 14 UK allergens) — Meal Diary",
+        "description": "A family meal planner built around allergies. Record any of the UK's 14 major allergens for each person and get warnings on recipes and planned meals. Free for families of up to four."
+      },
+      "title": "A family meal planner built around allergies",
+      "intro": "Managing allergies for a whole family means keeping track of who can't eat what, every meal, every week. Meal Diary gives each person a profile with their allergies and diets, and checks your plans against them.",
+      "points": {
+        "one": "Record any of the UK's 14 major allergens, from milk and eggs to sesame and sulphites.",
+        "two": "Add diets such as gluten-free, dairy-free, vegan, halal or kosher.",
+        "three": "See warnings on recipes and on meals in the diary that clash with someone who's eating.",
+        "four": "Filter your recipe book to meals that are safe for everyone."
+      },
+      "faq": {
+        "which": {
+          "q": "Which allergens can I record?",
+          "a": "All 14 major allergens listed under UK food law: celery, cereals containing gluten, crustaceans, eggs, fish, lupin, milk, molluscs, mustard, peanuts, tree nuts, sesame, soya and sulphites."
+        },
+        "consent": {
+          "q": "How is allergy information kept private?",
+          "a": "Allergies and diets are health information. We ask for explicit consent before saving them, only your family group can see them, and you can remove them at any time."
+        },
+        "multiple": {
+          "q": "Can different people have different allergies?",
+          "a": "Yes. Each profile has its own allergies, diets and dislikes, and warnings name the person affected."
+        },
+        "safe": {
+          "q": "Can Meal Diary guarantee a meal is safe?",
+          "a": "No. Warnings use the tags on your recipes, so always check ingredient labels and follow medical advice."
+        }
+      }
+    },
+    "dairyFree": {
+      "nav": "Dairy-free family meal plan",
+      "seo": {
+        "title": "Dairy-free family meal plan — plan the week with Meal Diary",
+        "description": "Plan a dairy-free week for your family. Record milk allergies or a dairy-free diet once, get warnings on recipes and meals that clash, and share one plan with everyone. Free for families of up to four."
+      },
+      "title": "A dairy-free family meal plan the whole household can follow",
+      "intro": "Whether it's a milk allergy or a dairy-free diet, it's easy for a cheese sauce to slip into the week when only one person is keeping track. Meal Diary puts it on their profile so every plan takes it into account.",
+      "points": {
+        "one": "Record a milk allergy, a dairy-free diet, or both, on a family member's profile.",
+        "two": "Recipes are tagged with allergens — likely ones are suggested from the ingredients for you to confirm.",
+        "three": "See a warning when a planned meal clashes with someone who's eating it.",
+        "four": "Filter your recipe book to meals that are safe for everyone."
+      },
+      "faq": {
+        "difference": {
+          "q": "What's the difference between a milk allergy and dairy-free?",
+          "a": "In Meal Diary, a milk allergy is one of the UK's 14 major allergens, while dairy-free is a diet. You can record either or both, and warnings name which one a meal clashes with."
+        },
+        "untagged": {
+          "q": "What happens with recipes I haven't tagged?",
+          "a": "Diet warnings need a recipe's tags to be reviewed. Until then Meal Diary can't tell if a meal is dairy-free, so check the recipe yourself."
+        },
+        "free": {
+          "q": "Is it free?",
+          "a": "Yes. Family profiles, allergy and diet warnings, the shared diary and the shopping list are free for families of up to four accounts. Profiles for children without an account don't count towards that."
+        },
+        "safe": {
+          "q": "Does a missing warning mean a meal is dairy-free?",
+          "a": "No. Warnings come from the tags on your recipes. Always check the labels on the ingredients you buy."
+        }
+      }
+    },
+    "glutenFree": {
+      "nav": "Gluten-free family meal plan",
+      "seo": {
+        "title": "Gluten-free family meal plan for coeliac families — Meal Diary",
+        "description": "Plan gluten-free meals for a family member with coeliac disease or a gluten-free diet. Get warnings on recipes and meals that clash, and share the plan with everyone. Free for families of up to four."
+      },
+      "title": "A gluten-free family meal plan for coeliac households",
+      "intro": "When one person needs to avoid gluten, the rest of the family's meals still need to work for them. Meal Diary keeps their needs on their profile and checks every recipe and planned meal against them.",
+      "points": {
+        "one": "Record cereals containing gluten as an allergen, a gluten-free diet, or both.",
+        "two": "Tag recipes as gluten-free, with likely allergens suggested from the ingredients for you to confirm.",
+        "three": "See a warning when a planned meal doesn't suit someone who's eating it.",
+        "four": "Choose who's in for each meal, so servings match the people eating."
+      },
+      "faq": {
+        "coeliac": {
+          "q": "Is Meal Diary suitable for coeliac disease?",
+          "a": "It helps you plan around it by flagging recipes that contain gluten or aren't tagged gluten-free. It can't check ingredients for cross-contamination, so always read labels and follow your dietitian's advice."
+        },
+        "oats": {
+          "q": "How are oats handled?",
+          "a": "Meal Diary only knows what's in your recipe tags. Oats can be contaminated with gluten, so tag recipes based on the oats you actually buy."
+        },
+        "free": {
+          "q": "Is it free?",
+          "a": "Yes. Family profiles, allergy and diet warnings, the shared diary and the shopping list are free for families of up to four accounts. Profiles for children without an account don't count towards that."
+        },
+        "safe": {
+          "q": "Can Meal Diary guarantee a meal is gluten-free?",
+          "a": "No. Warnings use the tags on your recipes, so always check ingredient labels."
+        }
+      }
+    },
+    "mixedDiets": {
+      "nav": "Meal planner for vegetarians and meat eaters",
+      "seo": {
+        "title": "Meal planner for families with vegetarians and meat eaters — Meal Diary",
+        "description": "Plan family meals when some of you are vegetarian, vegan or pescatarian and some aren't. Record each person's diet, see which meals suit everyone and scale servings to who's eating. Free for families of up to four."
+      },
+      "title": "A meal planner for families with vegetarians and meat eaters",
+      "intro": "One of you has gone vegetarian, someone's trying vegan, and the rest still want a roast on Sunday. Meal Diary records each person's diet, so you can see at a glance which meals work for everyone.",
+      "points": {
+        "one": "Record diets for each person: vegetarian, vegan, pescatarian, gluten-free, dairy-free, halal or kosher.",
+        "two": "Tag recipes with the diets they suit, and filter for meals that are safe for everyone.",
+        "three": "See a warning when a planned meal doesn't suit someone who's eating it.",
+        "four": "Choose who's in for each meal — servings scale to match, so you cook the right amount of each dish."
+      },
+      "faq": {
+        "vegan": {
+          "q": "Does a vegan recipe count as vegetarian?",
+          "a": "Yes. A recipe tagged vegan suits vegetarian eaters too, so it won't show a warning for them."
+        },
+        "separate": {
+          "q": "Can some people eat a different meal?",
+          "a": "Yes. Choose who's in for each planned meal, so the vegetarian option and the meat dish each get the right number of servings."
+        },
+        "free": {
+          "q": "Is it free?",
+          "a": "Yes. Family profiles, allergy and diet warnings, the shared diary and the shopping list are free for families of up to four accounts. Profiles for children without an account don't count towards that."
+        },
+        "religious": {
+          "q": "Does it cover halal and kosher?",
+          "a": "Yes, as diets you can record and tag. Meal Diary relies on your tags, so check certification on the products you buy."
+        }
+      }
+    },
+    "freePlanner": {
+      "nav": "Free family meal planner UK",
+      "seo": {
+        "title": "Free family meal planner UK — Meal Diary",
+        "description": "A free family meal planner for UK households: a shared weekly diary, unlimited recipes with URL import, allergy and diet warnings, and a shopping list — free for up to four accounts."
+      },
+      "title": "A free family meal planner for UK households",
+      "intro": "Meal Diary's free plan isn't a trial. A family of four can plan the week together, keep every recipe, and shop from one list without paying anything.",
+      "points": {
+        "one": "Up to four accounts sharing one diary, recipe book and shopping list.",
+        "two": "Unlimited recipes, including import from a recipe website link.",
+        "three": "Family profiles with allergy, diet and dislike warnings.",
+        "four": "Add a recipe's ingredients to the shopping list, with duplicates merged."
+      },
+      "faq": {
+        "catch": {
+          "q": "What's the catch?",
+          "a": "There isn't one. The free plan covers planning this week and next for up to four accounts. Family Plus adds more members, planning further ahead, editing past weeks and custom meal slots."
+        },
+        "kids": {
+          "q": "Do children count towards the four?",
+          "a": "Only accounts count. Add profiles for children without accounts as needed."
+        },
+        "card": {
+          "q": "Do I need a card to sign up?",
+          "a": "No. You can sign up and use the free plan without payment details."
+        },
+        "uk": {
+          "q": "Is it made for the UK?",
+          "a": "Yes. Allergen warnings follow the UK's 14 major allergens, and prices are in pounds."
+        }
+      }
+    },
+    "sharedShopping": {
+      "nav": "Shared family shopping list",
+      "seo": {
+        "title": "Shared family shopping list app — Meal Diary",
+        "description": "One shopping list for the whole family: sorted by aisle, updated live for everyone, works offline on your phone, and merges duplicates when you add a recipe. Free for families of up to four."
+      },
+      "title": "A shared shopping list the whole family can use",
+      "intro": "No more texting \"did you get milk?\" from the supermarket. Meal Diary gives your household one shopping list that everyone can add to and tick off, wherever they are.",
+      "points": {
+        "one": "Items are grouped by aisle — meat, fruit & veg, dairy, bakery and more — and you can reorder them.",
+        "two": "Changes show up for everyone in your family group straight away.",
+        "three": "Keep using the list on your phone with no signal; it syncs when you're back online.",
+        "four": "Add a recipe's ingredients in one go, and matching items are merged with quantities added up."
+      },
+      "faq": {
+        "live": {
+          "q": "Does everyone see changes straight away?",
+          "a": "Yes. When someone adds or ticks off an item, everyone else in the family group sees it without refreshing."
+        },
+        "offline": {
+          "q": "Does it work in a shop with no signal?",
+          "a": "On the mobile app, yes. Changes are saved on your phone and sync when you're back online."
+        },
+        "merge": {
+          "q": "What happens if two recipes need the same ingredient?",
+          "a": "They're merged into one item. Quantities in the same unit are added up, like 300 g and 200 g making 500 g."
+        },
+        "free": {
+          "q": "Is it free?",
+          "a": "Yes, the shared shopping list is free for families of up to four accounts."
+        }
+      },
+      "relatedLabel": "See the shopping list feature"
+    },
+    "compareTitle": "At a glance",
+    "sourcesTitle": "Sources",
+    "vsLabel": "Comparison",
+    "trademark": "{name} is a trademark of its owner. Meal Diary isn't affiliated with or endorsed by it. Competitor details come from their own public pages on the date shown and may have changed.",
+    "vsPlanToEat": {
+      "nav": "Meal Diary vs Plan to Eat",
+      "seo": {
+        "title": "Meal Diary vs Plan to Eat — family meal planner comparison",
+        "description": "How Meal Diary compares with Plan to Eat for UK families: free plan, per-person allergy and diet profiles, shared accounts and shopping lists."
+      },
+      "title": "Meal Diary vs Plan to Eat",
+      "intro": "Plan to Eat is a long-running recipe organiser and meal planner with automatic grocery lists. Meal Diary is built for families who need to plan around more than one set of needs. Here is how they differ.",
+      "points": {
+        "one": "Meal Diary has a free plan for up to four accounts. Plan to Eat has a 14-day free trial and no free plan.",
+        "two": "In Meal Diary everyone has their own account in one family group. Plan to Eat shares one account with your household.",
+        "three": "Meal Diary keeps a profile for each person, with the 14 UK allergens, diets and dislikes, and warns you when a meal clashes.",
+        "four": "Choose Plan to Eat if you mainly want a recipe organiser and a planner for one shared account."
+      },
+      "compare": {
+        "them": "Plan to Eat",
+        "checked": "Plan to Eat details checked on 7 December 2026.",
+        "rows": {
+          "price": {
+            "feature": "Price",
+            "us": "Free plan for up to four accounts. Family Plus is an optional upgrade with a 7-day trial.",
+            "them": "$5.95 a month or $49 a year (USD), after a 14-day free trial. No free plan."
+          },
+          "sharing": {
+            "feature": "Household sharing",
+            "us": "Separate accounts in one family group, sharing one diary, recipe book and list.",
+            "them": "One account shared with the people in your household."
+          },
+          "profiles": {
+            "feature": "Per-person allergy and diet profiles",
+            "us": "Yes: the 14 UK allergens, diets, dislikes and age bands for each person.",
+            "them": "Not described on its website. It mentions planning around dietary needs in general."
+          },
+          "clashes": {
+            "feature": "Clash warnings in the plan",
+            "us": "Yes, based on the allergens and ingredients you record.",
+            "them": "Not described on its website."
+          },
+          "list": {
+            "feature": "Shopping list from the plan",
+            "us": "Yes, with matching ingredients merged.",
+            "them": "Yes, automatic grocery lists."
+          }
+        },
+        "sources": {
+          "pricing": {
+            "label": "Plan to Eat pricing",
+            "url": "https://www.plantoeat.com/pricing/"
+          },
+          "home": {
+            "label": "Plan to Eat home page",
+            "url": "https://www.plantoeat.com/"
+          }
+        }
+      },
+      "faq": {
+        "switch": {
+          "q": "Can I move my recipes from Plan to Eat?",
+          "a": "You can add recipes to Meal Diary from a recipe website link, or type them in. There's no direct import from Plan to Eat."
+        },
+        "free": {
+          "q": "Is Meal Diary really free?",
+          "a": "Yes. The free plan covers up to four accounts and unlimited recipes. Family Plus adds more members, planning further ahead and custom meal slots."
+        },
+        "allergies": {
+          "q": "Which is better for a family with allergies?",
+          "a": "Meal Diary keeps allergies and diets for each person and warns you when a planned meal clashes. It can't guarantee a meal is safe, so always check ingredient labels."
+        },
+        "uk": {
+          "q": "Which one is made for the UK?",
+          "a": "Meal Diary is a UK app and follows the UK's 14 major allergens. Plan to Eat lists its prices in US dollars."
+        }
+      }
+    },
+    "vsSamsungFood": {
+      "nav": "Meal Diary vs Samsung Food",
+      "seo": {
+        "title": "Meal Diary vs Samsung Food — family meal planner comparison",
+        "description": "How Meal Diary compares with Samsung Food for UK families: per-person allergy and diet profiles, clash warnings, shared shopping and what each one is best at."
+      },
+      "title": "Meal Diary vs Samsung Food",
+      "intro": "Samsung Food is a free recipe app with a huge public recipe library and a paid Food+ tier. Meal Diary is a smaller, focused planner for families who plan around different allergies, diets and tastes. Here is how they differ.",
+      "points": {
+        "one": "Samsung Food is strongest for finding recipes: it lists over 240,000 public recipes and filters by diet.",
+        "two": "Meal Diary keeps a profile for each person in the family, with the 14 UK allergens, diets and dislikes.",
+        "three": "Meal Diary warns you in the plan when a meal clashes with someone's profile, and lets you choose who's eating each meal.",
+        "four": "Both have a free plan and a shared shopping list."
+      },
+      "compare": {
+        "them": "Samsung Food",
+        "checked": "Samsung Food details checked on its UK App Store listing on 7 December 2026.",
+        "rows": {
+          "price": {
+            "feature": "Price",
+            "us": "Free plan for up to four accounts. Family Plus is an optional upgrade with a 7-day trial.",
+            "them": "Free, with a paid Food+ tier. Prices vary by country; see the App Store."
+          },
+          "recipes": {
+            "feature": "Recipes",
+            "us": "Your own family recipe book, unlimited, with import from a recipe website link.",
+            "them": "Over 240,000 public recipes, plus saving recipes from any website."
+          },
+          "profiles": {
+            "feature": "Per-person allergy and diet profiles",
+            "us": "Yes: the 14 UK allergens, diets, dislikes and age bands for each person.",
+            "them": "Not described in its listing. It filters recipes by 14 diets."
+          },
+          "clashes": {
+            "feature": "Clash warnings and who's eating",
+            "us": "Yes, for each meal in the plan.",
+            "them": "Not described in its listing."
+          },
+          "list": {
+            "feature": "Shared shopping list",
+            "us": "Yes, sorted by aisle, with matching ingredients merged.",
+            "them": "Yes, shared grocery lists and delivery from partner retailers."
+          },
+          "ai": {
+            "feature": "AI meal plans",
+            "us": "No.",
+            "them": "Yes, with Food+."
+          }
+        },
+        "sources": {
+          "appstore": {
+            "label": "Samsung Food on the UK App Store",
+            "url": "https://apps.apple.com/gb/app/samsung-food-meal-planning/id1133637674"
+          }
+        }
+      },
+      "faq": {
+        "samsung": {
+          "q": "Do I need a Samsung phone for either app?",
+          "a": "No. Meal Diary works in any web browser, with Android and iOS apps on the way. Samsung Food's listing says it works on iPhone, iPad and the web."
+        },
+        "free": {
+          "q": "Is Meal Diary really free?",
+          "a": "Yes. The free plan covers up to four accounts and unlimited recipes. Family Plus adds more members, planning further ahead and custom meal slots."
+        },
+        "allergies": {
+          "q": "Which is better for a family with allergies?",
+          "a": "Meal Diary keeps allergies and diets for each person and warns you when a planned meal clashes. It can't guarantee a meal is safe, so always check ingredient labels."
+        },
+        "recipes": {
+          "q": "Which has more recipes?",
+          "a": "Samsung Food, by far. Meal Diary is a home for your own family's recipes rather than a recipe library."
+        }
+      }
+    }
   }
 }

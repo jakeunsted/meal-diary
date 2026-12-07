@@ -18,6 +18,12 @@ useHead({
 
 const cards = computed(() => [
   {
+    key: 'family',
+    to: '/features/family-profiles',
+    title: t('features.hub.cards.family.title'),
+    body: t('features.hub.cards.family.body'),
+  },
+  {
     key: 'diary',
     to: '/features/meal-diary',
     title: t('features.hub.cards.diary.title'),
@@ -57,7 +63,7 @@ const handleOpenApp = () => {
       </p>
     </header>
 
-    <div class="mt-12 grid gap-6 md:grid-cols-3">
+    <div class="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
       <NuxtLink
         v-for="card in cards"
         :key="card.key"
