@@ -1,4 +1,4 @@
-import type { MealDiarySlotValue } from '@meal-diary/shared';
+import type { MealDiarySlotRef, MealDiarySlotValue } from '@meal-diary/shared';
 
 export interface MealDiaryPendingSlot {
   family_group_id: number;
@@ -9,6 +9,8 @@ export interface MealDiaryPendingSlot {
   dish: string | null;
   recipe_id: number | null;
   eater_ids?: number[] | null;
+  /** A move's source edit: the server holds it back unless this target lands. */
+  move_target?: MealDiarySlotRef;
 }
 
 export interface MealDiarySyncConflict {

@@ -5,6 +5,7 @@ import {
   mealDiarySlotValuesMatch,
   normalizeMealDiaryDish,
   normalizeMealDiaryEaterIds,
+  planMealDiaryMove,
   toggleMealDiaryEater,
 } from '../../index.ts';
 
@@ -158,5 +159,48 @@ describe('toggleMealDiaryEater', () => {
     expect(toggleMealDiaryEater([1, 99], profileIds, 3)).toEqual([1, 3]);
     const current = [1];
     expect(toggleMealDiaryEater(current, profileIds, 99)).toBe(current);
+  });
+});
+
+describe('planMealDiaryMove', () => {
+  const empty = { dish: null, recipe_id: null, eater_ids: null };
+
+  it('moves to an empty target and clears the source to all-null', () => {
+    expect(
+      planMealDiaryMove({ dish: 'Stew', recipe_id: 4, eater_ids: [2, 5] }, { dish: null, recipe_id: null })
+    ).toEqual({
+      source: empty,
+      target: { dish: 'Stew', recipe_id: 4, eater_ids: [2, 5] },
+      swap: false,
+    });
+  });
+
+  it('swaps with a filled target, carrying eaters both ways', () => {
+    expect(
+      planMealDiaryMove(
+        { dish: 'Stew', recipe_id: 4, eater_ids: [2, 5] },
+        { dish: null, recipe_id: 7, eater_ids: [3] }
+      )
+    ).toEqual({
+      source: { dish: null, recipe_id: 7, eater_ids: [3] },
+      target: { dish: 'Stew', recipe_id: 4, eater_ids: [2, 5] },
+      swap: true,
+    });
+  });
+
+  it('treats a blank-dish target as empty', () => {
+    const plan = planMealDiaryMove(
+      { dish: 'Soup', recipe_id: null, eater_ids: null },
+      { dish: '   ', recipe_id: null, eater_ids: [1] }
+    );
+    expect(plan.swap).toBe(false);
+    expect(plan.source).toEqual(empty);
+  });
+
+  it('always sets eater_ids, defaulting absent to null', () => {
+    const plan = planMealDiaryMove({ dish: 'Soup', recipe_id: null }, { dish: 'Toast', recipe_id: null });
+    expect(plan.swap).toBe(true);
+    expect(plan.source).toEqual({ dish: 'Toast', recipe_id: null, eater_ids: null });
+    expect(plan.target).toEqual({ dish: 'Soup', recipe_id: null, eater_ids: null });
   });
 });

@@ -5,6 +5,11 @@ export interface MealDiarySlotValue {
   eater_ids?: number[] | null;
 }
 
+export interface MealDiarySlotRef {
+  day_of_week: number;
+  meal_slot_id: number;
+}
+
 export interface MealDiarySyncSlot {
   day_of_week: number;
   meal_slot_id: number;
@@ -12,6 +17,8 @@ export interface MealDiarySyncSlot {
   dish: string | null;
   recipe_id: number | null;
   eater_ids?: number[] | null;
+  /** Set on a move's source edit: the server holds it back (as a conflict) unless this target lands. */
+  move_target?: MealDiarySlotRef;
 }
 
 export interface MealDiarySyncRequest {
@@ -135,4 +142,27 @@ export const toggleMealDiaryEater = (
     return null;
   }
   return normalizeMealDiaryEaterIds([...selected]);
+};
+
+const withEaterIdsSet = (value: MealDiarySlotValue): MealDiarySlotValue => ({
+  dish: value.dish,
+  recipe_id: value.recipe_id ?? null,
+  eater_ids: value.eater_ids ?? null,
+});
+
+/**
+ * Plan a diary move from source to target slot.
+ * A filled target (dish or recipe after normalizing) swaps; an empty target moves and clears the source.
+ * eater_ids is always set on both outputs.
+ */
+export const planMealDiaryMove = (
+  source: MealDiarySlotValue,
+  target: MealDiarySlotValue
+): { source: MealDiarySlotValue; target: MealDiarySlotValue; swap: boolean } => {
+  const swap = normalizeMealDiaryDish(target.dish) !== null || (target.recipe_id ?? null) !== null;
+  return {
+    source: swap ? withEaterIdsSet(target) : { dish: null, recipe_id: null, eater_ids: null },
+    target: withEaterIdsSet(source),
+    swap,
+  };
 };

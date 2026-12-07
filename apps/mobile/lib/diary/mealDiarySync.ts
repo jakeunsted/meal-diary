@@ -434,6 +434,7 @@ async function flushUnlocked(
         dish: slot.dish,
         recipe_id: slot.recipe_id,
         ...(slot.eater_ids !== undefined ? { eater_ids: slot.eater_ids } : {}),
+        ...(slot.move_target ? { move_target: slot.move_target } : {}),
       })),
     };
 

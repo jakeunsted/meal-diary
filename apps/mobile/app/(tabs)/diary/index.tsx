@@ -15,11 +15,22 @@ import {
 } from '@meal-diary/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView } from 'react-native';
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  Alert,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  View,
+} from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useIsFocused, useRouter, type Href } from 'expo-router';
 
 import { DayFoodPlanCard, type SetMealPayload } from '@/components/diary/DayFoodPlanCard';
+import { DiaryMoveToModal, type DiaryMoveToDay } from '@/components/diary/DiaryMoveToModal';
 import { DiarySkeleton } from '@/components/diary/DiarySkeleton';
 import { DiarySyncReviewModal } from '@/components/diary/DiarySyncReviewModal';
 import { MealSlotsSettingsModal } from '@/components/diary/MealSlotsSettingsModal';
@@ -42,7 +53,8 @@ import {
   retryMealDiarySync,
   skipMealDiaryReview,
 } from '@/lib/diary/mealDiarySync';
-import { useMealDiaryEditor } from '@/lib/diary/useMealDiaryEditor';
+import { useDiarySlotDrag } from '@/lib/diary/useDiarySlotDrag';
+import { useMealDiaryEditor, type DiarySlotRef } from '@/lib/diary/useMealDiaryEditor';
 import { useMealDiaryReview, useMealDiarySyncStatus } from '@/lib/diary/useMealDiarySync';
 import { useMealDiaryWeek } from '@/lib/diary/useMealDiaryWeek';
 import { buildWeekDayMeals, toMealSlot } from '@/lib/diary/weeklyMeals';
@@ -214,6 +226,87 @@ export default function DiaryScreen() {
   const isWeekReadOnly = diaryEntitlements.isWeekReadOnly(diary.displayWeekStartDate);
   // ponytail: Expo web has no diary sync review, so eater edits (sync-queue only) stay native.
   const eatersEditable = !isWeekReadOnly && Platform.OS !== 'web';
+  const diaryDragEnabled = useFeatureFlag(FEATURE_FLAGS.diaryDrag);
+  const movable =
+    diaryDragEnabled && !isWeekReadOnly && Platform.OS !== 'web' && diaryReview == null;
+  const scrollRef = useRef<ScrollView>(null);
+  const rootRef = useRef<View>(null);
+  const [moveToSource, setMoveToSource] = useState<(DiarySlotRef & { dish: string }) | null>(
+    null
+  );
+
+  const handleMoveSlot = async (from: DiarySlotRef, to: DiarySlotRef, method: 'drag' | 'menu') => {
+    if (isWeekReadOnly) {
+      openPaywall('edit_past_weeks');
+      return;
+    }
+    if (!familyGroupId) {
+      return;
+    }
+    const sourceSlot = diary.weeklyMeals
+      .find((meal) => meal.day_of_week === from.dayOfWeek)
+      ?.slots?.find((slot) => slot.meal_slot_id === from.mealSlotId);
+    const targetSlot = diary.weeklyMeals
+      .find((meal) => meal.day_of_week === to.dayOfWeek)
+      ?.slots?.find((slot) => slot.meal_slot_id === to.mealSlotId);
+    let swap: boolean;
+    try {
+      swap = await mealEditor.moveSlot(
+        familyGroupId,
+        diary.resolvedWeekKey,
+        diary.weeklyMeals,
+        from,
+        to,
+        method
+      );
+    } catch (error) {
+      console.warn('[diary] Failed to move entry', error);
+      Alert.alert(t('diaryMove.failed'));
+      return;
+    }
+    const targetDish = normalizeMealDiaryDish(targetSlot?.dish);
+    AccessibilityInfo.announceForAccessibility(
+      swap
+        ? targetDish
+          ? t('diaryMove.swapped', { dish: targetDish })
+          : t('diaryMove.swappedEntry')
+        : t('diaryMove.moved', {
+            day: getDayName(to.dayOfWeek, diary.resolvedWeekKey, i18n.language),
+            slot: targetSlot?.name ?? sourceSlot?.name ?? '',
+          })
+    );
+  };
+
+  const slotDrag = useDiarySlotDrag({
+    scrollRef,
+    rootRef,
+    onDrop: (from, to) => void handleMoveSlot(from, to, 'drag'),
+  });
+
+  const moveToDays: DiaryMoveToDay[] = moveToSource
+    ? weekMeals.map((dayMeal) => ({
+        dayOfWeek: dayMeal.day_of_week,
+        label: getDayName(dayMeal.day_of_week, diary.resolvedWeekKey, i18n.language),
+        slots: [...(dayMeal.slots ?? [])]
+          .filter((slot) => slot.meal_slot_id != null)
+          .sort((a, b) => a.position - b.position)
+          .map((slot) => ({
+            mealSlotId: slot.meal_slot_id,
+            name: slot.name,
+            dish: normalizeMealDiaryDish(slot.dish),
+            recipeId: slot.recipe_id ?? null,
+          })),
+      }))
+    : [];
+
+  const handleMoveToSelect = (to: DiarySlotRef) => {
+    const source = moveToSource;
+    setMoveToSource(null);
+    if (source) {
+      void handleMoveSlot(source, to, 'menu');
+    }
+  };
+
   const canCustomizeMealSlots =
     entitlementsQuery.data?.features.custom_meal_slots ?? false;
 
@@ -421,8 +514,10 @@ export default function DiaryScreen() {
   }, [diary.weeklyMeals, diaryReview, eaterProfiles, i18n.language, t]);
 
   return (
-    <Box className="flex-1 bg-base">
+    <View ref={rootRef} className="flex-1 bg-base" collapsable={false}>
       <ScrollView
+        ref={scrollRef}
+        {...slotDrag.scrollProps}
         contentContainerClassName="pb-8"
         contentContainerStyle={{ paddingTop: insets.top + 24 }}
         refreshControl={
@@ -539,6 +634,23 @@ export default function DiaryScreen() {
                       handleSetEaters(dayMeal.day_of_week, mealSlotId, eaterIds)
                     }
                     clashes={clashesByDay[dayMeal.day_of_week]}
+                    movable={movable}
+                    dayOfWeek={dayMeal.day_of_week}
+                    dragSourceSlotId={
+                      slotDrag.dragging?.source.dayOfWeek === dayMeal.day_of_week
+                        ? slotDrag.dragging.source.mealSlotId
+                        : null
+                    }
+                    dropTargetSlotId={
+                      slotDrag.target?.dayOfWeek === dayMeal.day_of_week
+                        ? slotDrag.target.mealSlotId
+                        : null
+                    }
+                    registerSlot={slotDrag.registerSlot}
+                    createMoveGesture={slotDrag.createGesture}
+                    onMoveTo={(mealSlotId, dish) =>
+                      setMoveToSource({ dayOfWeek: dayMeal.day_of_week, mealSlotId, dish })
+                    }
                   />
                 ))}
               </TourTarget>
@@ -546,6 +658,27 @@ export default function DiaryScreen() {
           </Box>
         )}
       </ScrollView>
+
+      {slotDrag.dragging ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[{ position: 'absolute', left: 0, top: 0, maxWidth: 240 }, slotDrag.chipStyle]}
+          testID="diary-drag-chip"
+        >
+          <Box className="rounded-full bg-primary px-3 py-1 shadow-lg">
+            <Text className="text-ice text-sm" numberOfLines={1}>
+              {slotDrag.dragging.dish}
+            </Text>
+          </Box>
+        </Animated.View>
+      ) : null}
+
+      <DiaryMoveToModal
+        source={movable ? moveToSource : null}
+        days={moveToDays}
+        onSelect={handleMoveToSelect}
+        onClose={() => setMoveToSource(null)}
+      />
 
       <SetMealModal
         visible={mealEditor.isModalVisible}
@@ -582,6 +715,6 @@ export default function DiaryScreen() {
         onClose={() => setSettingsVisible(false)}
         onSaved={handleMealSlotsSaved}
       />
-    </Box>
+    </View>
   );
 }

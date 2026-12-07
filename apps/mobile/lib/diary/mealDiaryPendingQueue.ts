@@ -4,7 +4,7 @@ import {
   normalizeMealDiaryDish,
   normalizeMealDiaryEaterIds,
 } from '@meal-diary/shared';
-import type { MealDiarySlotValue } from '@meal-diary/shared';
+import type { MealDiarySlotRef, MealDiarySlotValue } from '@meal-diary/shared';
 
 import { normalizeMealDiaryWeekKey } from '@/lib/diary/mealDiaryWeekKey';
 
@@ -19,6 +19,15 @@ export interface MealDiaryPendingSlot {
   recipe_id: number | null;
   /** Absent = eaters not edited. null = everyone. */
   eater_ids?: number[] | null;
+  /** A move's source edit: the server holds it back unless this target lands. */
+  move_target?: MealDiarySlotRef;
+}
+
+function readMoveTarget(value: unknown): { move_target: MealDiarySlotRef } | Record<string, never> {
+  const ref = value as Partial<MealDiarySlotRef> | null | undefined;
+  return typeof ref?.day_of_week === 'number' && typeof ref?.meal_slot_id === 'number'
+    ? { move_target: { day_of_week: ref.day_of_week, meal_slot_id: ref.meal_slot_id } }
+    : {};
 }
 
 const memoryQueues = new Map<number, MealDiaryPendingSlot[]>();
@@ -84,6 +93,7 @@ function normalizePendingSlot(value: unknown): MealDiaryPendingSlot | null {
     meal_slot_id: slot.meal_slot_id,
     baseline,
     ...toSlotValue(slot.dish ?? null, slot.recipe_id ?? null, slot.eater_ids),
+    ...readMoveTarget(slot.move_target),
   };
 }
 
@@ -207,6 +217,8 @@ export async function recordMealDiaryPendingEdit(
     meal_slot_id: edit.meal_slot_id,
     baseline,
     ...toSlotValue(edit.dish, edit.recipe_id, eaterIds),
+    // Only the edit that made the move carries it; a later edit to the slot drops it.
+    ...readMoveTarget(edit.move_target),
   };
 
   if (mealDiarySlotValuesEqual(nextSlot, baseline)) {

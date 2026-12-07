@@ -121,10 +121,23 @@
           :profiles="eaterProfiles"
           :recipe-portions="recipePortions"
           :clashes="clashesByDay[dayMeal.day_of_week] ?? {}"
+          :day-of-week="dayMeal.day_of_week"
+          :movable="canMove"
+          :drag-source="slotIdOnDay(slotDrag.dragSource.value, dayMeal.day_of_week)"
+          :drop-target="slotIdOnDay(slotDrag.dropTarget.value, dayMeal.day_of_week)"
           @setMeal="(payload) => handleSetMeal(payload, dayMeal.day_of_week)"
           @setEaters="(payload) => handleSetEaters(payload, dayMeal.day_of_week)"
+          @move="(payload, event) => handleOpenMoveTo(payload, dayMeal.day_of_week, event)"
         />
       </div>
+      <span
+        v-if="slotDrag.chip.value"
+        class="badge badge-primary pointer-events-none fixed z-50 -translate-x-1/2 -translate-y-full shadow"
+        :style="{ left: `${slotDrag.chip.value.x}px`, top: `${slotDrag.chip.value.y - 8}px` }"
+        data-testid="diary-drag-chip"
+      >
+        {{ slotDrag.chip.value.dish }}
+      </span>
     </div>
 
     <dialog id="set_meal_modal" class="modal" data-testid="set-meal-modal">
@@ -136,6 +149,15 @@
         @update:meal="mealDiaryStore.updateSelectedMealName"
         @update:recipeId="mealDiaryStore.updateSelectedMealRecipeId"
         @saveMeal="handleSaveMeal"
+      />
+    </dialog>
+
+    <dialog id="diary_move_modal" class="modal" data-testid="diary-move-modal">
+      <DiaryMoveToModal
+        v-if="moveSource"
+        :source="moveSource"
+        :weekly-meals="mealDiaryStore.weeklyMeals"
+        @move="handleMoveToSelect"
       />
     </dialog>
 
@@ -181,6 +203,8 @@ import MealSlotsSettingsModal from '~/components/diary/MealSlotsSettingsModal.vu
 import WeekCalendarPicker from '~/components/WeekCalendarPicker.vue';
 import MealDiarySkeleton from '~/components/diary/MealDiarySkeleton.vue';
 import DiarySyncReviewModal from '~/components/diary/DiarySyncReviewModal.vue';
+import DiaryMoveToModal from '~/components/diary/DiaryMoveToModal.vue';
+import { useDiarySlotDrag } from '~/composables/useDiarySlotDrag';
 import PullToRefreshChrome from '~/components/PullToRefreshChrome.vue';
 import { useDateUtils } from '~/composables/useDateUtils.ts';
 import { weekKeysEqual } from '~/composables/mealDiaryWeekKey';
@@ -200,8 +224,9 @@ const familyStore = useFamilyStore();
 const recipeStore = useRecipeStore();
 const { enabled: whosInEnabled } = useFeatureFlag(FEATURE_FLAGS.whosIn);
 const { enabled: allergenTagsEnabled } = useFeatureFlag(FEATURE_FLAGS.allergenTags);
+const { enabled: diaryDragEnabled } = useFeatureFlag(FEATURE_FLAGS.diaryDrag);
 const { api } = useApi();
-const { showSuccess } = useToast();
+const { showSuccess, showError } = useToast();
 const { track } = useAnalytics();
 const { refreshEntitlements, canNavigateToWeek, isWeekReadOnly: checkWeekReadOnly, billing } = useEntitlements();
 const { openPaywall } = usePaywall();
@@ -417,6 +442,67 @@ const handleSetEaters = ({ mealSlotId, eaterIds }, dayOfWeek) => {
     eater_count: resolveEaters(eaterIds, eaterProfiles.value).length,
     is_everyone: eaterIds === null,
   });
+};
+
+const canMove = computed(
+  () => diaryDragEnabled.value && !isWeekReadOnly.value && !mealDiaryStore.reviewWeekStart
+);
+
+const slotIdOnDay = (slot, dayOfWeek) => (slot?.dayOfWeek === dayOfWeek ? slot.mealSlotId : null);
+
+const findSlot = ({ dayOfWeek, mealSlotId }) =>
+  mealDiaryStore.weeklyMeals
+    .find((dayMeal) => dayMeal.day_of_week === dayOfWeek)
+    ?.slots?.find((slot) => slot.meal_slot_id === mealSlotId);
+
+const handleMoveSlot = async (from, to, method) => {
+  if (isWeekReadOnly.value) {
+    openPaywall('edit_past_weeks');
+    return;
+  }
+  const target = findSlot(to);
+  const targetDish = target?.dish;
+  const targetDay = mealDiaryStore.weeklyMeals.find((dayMeal) => dayMeal.day_of_week === to.dayOfWeek);
+  let swap;
+  try {
+    swap = await mealDiaryStore.moveSlot(from, to);
+  } catch (error) {
+    console.error('Failed to move diary entry', error);
+    showError(t('diaryMove.failed'));
+    return;
+  }
+  // null: nothing was queued (no signed-in family)
+  if (swap == null) return;
+  track('diary_entry_moved', { method, swap });
+  showSuccess(
+    swap
+      ? targetDish
+        ? t('diaryMove.swapped', { dish: targetDish })
+        : t('diaryMove.swappedEntry')
+      : t('diaryMove.moved', { day: getDayName(to.dayOfWeek, targetDay?.week_start_date), slot: target?.name ?? '' })
+  );
+};
+
+const slotDrag = useDiarySlotDrag({
+  onDrop: (from, to) => {
+    void handleMoveSlot(from, to, 'drag');
+  },
+});
+
+const moveSource = ref(null);
+
+const handleOpenMoveTo = async ({ mealSlotId }, dayOfWeek, event) => {
+  // A pointer click right after a drag is the drag's own release; keyboard clicks have detail 0
+  if (event?.detail > 0 && slotDrag.dragged.value) return;
+  moveSource.value = { dayOfWeek, mealSlotId };
+  await nextTick();
+  diary_move_modal.showModal();
+};
+
+const handleMoveToSelect = (to) => {
+  const from = moveSource.value;
+  diary_move_modal.close();
+  if (from) void handleMoveSlot(from, to, 'menu');
 };
 
 const handleSetMeal = (payload, dayOfWeek) => {

@@ -175,6 +175,7 @@ export {
   mealDiarySlotValuesMatch,
   normalizeMealDiaryDish,
   normalizeMealDiaryEaterIds,
+  planMealDiaryMove,
   toggleMealDiaryEater,
 } from './mealDiary/sync.ts';
 
@@ -202,5 +203,6 @@ export type {
   MealDiarySyncRequest,
   MealDiarySyncResult,
   MealDiarySyncSlot,
+  MealDiarySlotRef,
   MealDiarySyncStatus,
 } from './mealDiary/sync.ts';

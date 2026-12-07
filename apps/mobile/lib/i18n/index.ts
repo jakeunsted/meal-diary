@@ -97,6 +97,18 @@ const resources = {
         emptyDish: 'Empty',
         close: 'Close',
       },
+      diaryMove: {
+        moveEntry: 'Move {{dish}}',
+        title: 'Move {{dish}} to…',
+        empty: 'Empty',
+        swapWith: 'Swap with {{dish}}',
+        swapEntry: 'Swap',
+        cancel: 'Cancel',
+        moved: 'Moved to {{day}} {{slot}}',
+        swapped: 'Swapped with {{dish}}',
+        swappedEntry: 'Entries swapped',
+        failed: "Couldn't move that meal. Try again.",
+      },
       whosIn: {
         everyone: 'Everyone',
         groupLabel: "Who's eating {{slot}}",

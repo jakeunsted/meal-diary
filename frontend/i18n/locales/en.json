@@ -639,5 +639,17 @@
   "clashWarning": {
     "badgeMore": "{name} +{count}",
     "toggleLabel": "{slot} doesn't suit {names}. Show why"
+  },
+  "diaryMove": {
+    "moveEntry": "Move {dish}",
+    "title": "Move {dish} to…",
+    "empty": "Empty",
+    "swapWith": "Swap with {dish}",
+    "swapEntry": "Swap",
+    "cancel": "Cancel",
+    "moved": "Moved to {day} {slot}",
+    "swapped": "Swapped with {dish}",
+    "swappedEntry": "Entries swapped",
+    "failed": "Couldn't move that meal. Try again."
   }
 }

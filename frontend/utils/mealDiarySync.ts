@@ -46,6 +46,9 @@ export const normalizePendingSlot = (slot: MealDiaryPendingSlot): MealDiaryPendi
   dish: normalizeMealDiaryDish(slot.dish),
   recipe_id: slot.recipe_id ?? null,
   ...(slot.eater_ids !== undefined ? { eater_ids: normalizeMealDiaryEaterIds(slot.eater_ids) } : {}),
+  ...(typeof slot.move_target?.day_of_week === 'number' && typeof slot.move_target?.meal_slot_id === 'number'
+    ? { move_target: { day_of_week: slot.move_target.day_of_week, meal_slot_id: slot.move_target.meal_slot_id } }
+    : {}),
 });
 
 /** Copy legacy breakfast/lunch/dinner columns from slot rows that carry a legacy key. */

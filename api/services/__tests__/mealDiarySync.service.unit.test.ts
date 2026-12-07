@@ -741,3 +741,184 @@ describe('meal diary sync parsing', () => {
     );
   });
 });
+
+describe('meal diary sync moves', () => {
+  const stew = { dish: 'Stew', recipe_id: 4, eater_ids: [12, 15] };
+  const empty = { dish: null, recipe_id: null, eater_ids: null };
+
+  // Server entries per day (daily_meal_id is 500 + day_of_week).
+  const mockDays = (entriesByDay: Record<number, ServerEntry[]>) => {
+    vi.spyOn(DailyMealEntry, 'findAll').mockImplementation((async (options: {
+      where?: { daily_meal_id?: number };
+    }) => {
+      const dailyMealId = Number(options.where?.daily_meal_id);
+      return (entriesByDay[dailyMealId - 500] ?? []).map((entry) => ({
+        dataValues: {
+          daily_meal_id: dailyMealId,
+          meal_slot_id: entry.meal_slot_id,
+          dish: entry.dish,
+          recipe_id: entry.recipe_id,
+          eater_ids: entry.eater_ids ?? null,
+        },
+      }));
+    }) as never);
+  };
+
+  // Monday dinner -> Wednesday dinner, target queued before the source clear.
+  const moveSlots = (
+    targetBaseline: MealDiarySyncSlot['baseline'],
+    targetValue: typeof stew,
+    sourceValue: MealDiarySyncSlot['baseline']
+  ): MealDiarySyncSlot[] => [
+    { day_of_week: 3, meal_slot_id: 10, baseline: targetBaseline, ...targetValue },
+    {
+      day_of_week: 1,
+      meal_slot_id: 10,
+      baseline: stew,
+      dish: sourceValue.dish,
+      recipe_id: sourceValue.recipe_id,
+      eater_ids: sourceValue.eater_ids,
+      move_target: { day_of_week: 3, meal_slot_id: 10 },
+    },
+  ];
+
+  it('applies a move to an empty slot as two edits in one payload', async () => {
+    mockDays({ 1: [{ meal_slot_id: 10, ...stew }], 3: [] });
+
+    const result = await syncInput(moveSlots(empty, stew, empty));
+
+    expect(result.results).toEqual([
+      { day_of_week: 3, meal_slot_id: 10, status: 'applied' },
+      { day_of_week: 1, meal_slot_id: 10, status: 'applied' },
+    ]);
+    expect(result.appliedDays).toEqual([
+      { day_of_week: 1, mealTypes: ['dinner'] },
+      { day_of_week: 3, mealTypes: ['dinner'] },
+    ]);
+    expect(sequelize.transaction).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(applySlotDishUpdates).mock.calls.map((call) => [call[1], call[2]])).toEqual([
+      [503, [{ meal_slot_id: 10, dish: 'Stew', recipe_id: 4, eater_ids: [12, 15] }]],
+      [501, [{ meal_slot_id: 10, dish: null, recipe_id: null, eater_ids: null }]],
+    ]);
+  });
+
+  it('applies a swap with values and eaters exchanged', async () => {
+    const pasta = { dish: 'Pasta', recipe_id: null, eater_ids: [18] };
+    mockDays({ 1: [{ meal_slot_id: 10, ...stew }], 3: [{ meal_slot_id: 10, ...pasta }] });
+
+    const result = await syncInput(moveSlots(pasta, stew, pasta));
+
+    expect(result.results).toEqual([
+      { day_of_week: 3, meal_slot_id: 10, status: 'applied' },
+      { day_of_week: 1, meal_slot_id: 10, status: 'applied' },
+    ]);
+    expect(vi.mocked(applySlotDishUpdates).mock.calls.map((call) => [call[1], call[2]])).toEqual([
+      [503, [{ meal_slot_id: 10, dish: 'Stew', recipe_id: 4, eater_ids: [12, 15] }]],
+      [501, [{ meal_slot_id: 10, dish: 'Pasta', recipe_id: null, eater_ids: [18] }]],
+    ]);
+  });
+
+  it('writes neither slot when the week entitlement is denied', async () => {
+    vi.mocked(assertCanUpdateMealWeek).mockRejectedValue(new Error('ENTITLEMENT_REQUIRED'));
+    mockDays({ 1: [{ meal_slot_id: 10, ...stew }], 3: [] });
+
+    await expect(syncInput(moveSlots(empty, stew, empty))).rejects.toThrow(
+      'ENTITLEMENT_REQUIRED'
+    );
+
+    expect(sequelize.transaction).not.toHaveBeenCalled();
+    expect(DailyMealEntry.findAll).not.toHaveBeenCalled();
+    expect(applySlotDishUpdates).not.toHaveBeenCalled();
+  });
+
+  const curry = { dish: 'Curry', recipe_id: null, eater_ids: null };
+  const targetConflict = {
+    day_of_week: 3,
+    meal_slot_id: 10,
+    status: 'conflict',
+    yours: stew,
+    theirs: curry,
+    baseline: empty,
+  };
+  const heldSource = {
+    day_of_week: 1,
+    meal_slot_id: 10,
+    status: 'conflict',
+    yours: empty,
+    theirs: stew,
+    baseline: stew,
+  };
+
+  it('holds back the source clear when the target changed meanwhile, so the dish is not lost', async () => {
+    mockDays({ 1: [{ meal_slot_id: 10, ...stew }], 3: [{ meal_slot_id: 10, ...curry }] });
+
+    const result = await syncInput(moveSlots(empty, stew, empty));
+
+    expect(result.results).toEqual([targetConflict, heldSource]);
+    expect(result.appliedDays).toEqual([]);
+    expect(applySlotDishUpdates).not.toHaveBeenCalled();
+  });
+
+  it('decides the target first even when the source edit comes first in the payload', async () => {
+    mockDays({ 1: [{ meal_slot_id: 10, ...stew }], 3: [{ meal_slot_id: 10, ...curry }] });
+
+    const result = await syncInput([...moveSlots(empty, stew, empty)].reverse());
+
+    expect(result.results).toEqual([targetConflict, heldSource]);
+    expect(applySlotDishUpdates).not.toHaveBeenCalled();
+  });
+
+  it('still clears the source for clients that send no move_target', async () => {
+    mockDays({ 1: [{ meal_slot_id: 10, ...stew }], 3: [{ meal_slot_id: 10, ...curry }] });
+    const [target, { move_target: _moveTarget, ...source }] = moveSlots(empty, stew, empty);
+
+    const result = await syncInput([target, source]);
+
+    expect(result.results).toEqual([
+      targetConflict,
+      { day_of_week: 1, meal_slot_id: 10, status: 'applied' },
+    ]);
+    expect(vi.mocked(applySlotDishUpdates).mock.calls.map((call) => call[1])).toEqual([501]);
+  });
+
+  it('clears the source when the target was already synced in an earlier request', async () => {
+    mockDays({ 1: [{ meal_slot_id: 10, ...stew }], 3: [{ meal_slot_id: 10, ...stew }] });
+    const [, source] = moveSlots(empty, stew, empty);
+
+    const result = await syncInput([source]);
+
+    expect(result.results).toEqual([{ day_of_week: 1, meal_slot_id: 10, status: 'applied' }]);
+  });
+
+  it('parses move_target and rejects a malformed one', () => {
+    const slot = { day_of_week: 1, meal_slot_id: 10, baseline: stew, dish: null, recipe_id: null };
+    expect(
+      parseMealDiarySyncSlots([{ ...slot, move_target: { day_of_week: '3', meal_slot_id: 10 } }])[0]
+        .move_target
+    ).toEqual({ day_of_week: 3, meal_slot_id: 10 });
+    expect(parseMealDiarySyncSlots([slot])[0]).not.toHaveProperty('move_target');
+    expect(() => parseMealDiarySyncSlots([{ ...slot, move_target: { day_of_week: 9 } }])).toThrow();
+  });
+
+  it('conflicts on the source when it changed meanwhile', async () => {
+    mockDays({
+      1: [{ meal_slot_id: 10, dish: 'Stew', recipe_id: 4, eater_ids: [18] }],
+      3: [],
+    });
+
+    const result = await syncInput(moveSlots(empty, stew, empty));
+
+    expect(result.results).toEqual([
+      { day_of_week: 3, meal_slot_id: 10, status: 'applied' },
+      {
+        day_of_week: 1,
+        meal_slot_id: 10,
+        status: 'conflict',
+        yours: empty,
+        theirs: { dish: 'Stew', recipe_id: 4, eater_ids: [18] },
+        baseline: stew,
+      },
+    ]);
+    expect(vi.mocked(applySlotDishUpdates).mock.calls.map((call) => call[1])).toEqual([503]);
+  });
+});

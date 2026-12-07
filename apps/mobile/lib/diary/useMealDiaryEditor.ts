@@ -1,5 +1,9 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { normalizeMealDiaryDish, type MealDiarySlotValue } from '@meal-diary/shared';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import {
+  normalizeMealDiaryDish,
+  planMealDiaryMove,
+  type MealDiarySlotValue,
+} from '@meal-diary/shared';
 import { useCallback, useState } from 'react';
 import { Platform } from 'react-native';
 
@@ -99,6 +103,61 @@ function readDeviceSlotValue(
     };
   }
   return { dish: null, recipe_id: null };
+}
+
+export interface DiarySlotRef {
+  dayOfWeek: number;
+  mealSlotId: number;
+}
+
+/**
+ * Queues a move (or swap) as two sync edits: target first, then the source tagged with
+ * move_target so the server holds it back if the target conflicts (a duplicate, never a
+ * lost entry). Applies both locally.
+ */
+export async function queueMealDiaryMove(
+  queryClient: QueryClient,
+  familyGroupId: number,
+  weekKey: string,
+  weeklyMeals: DailyMeal[],
+  from: DiarySlotRef,
+  to: DiarySlotRef
+): Promise<{ swap: boolean; meals: DailyMeal[] }> {
+  bumpMealDiaryFetchRevision(familyGroupId, weekKey);
+  const sourceValue = readDeviceSlotValue(weeklyMeals, from.dayOfWeek, null, from.mealSlotId);
+  const targetValue = readDeviceSlotValue(weeklyMeals, to.dayOfWeek, null, to.mealSlotId);
+  const plan = planMealDiaryMove(sourceValue, targetValue);
+  const moveTarget = { day_of_week: to.dayOfWeek, meal_slot_id: to.mealSlotId };
+  const edits: Array<[DiarySlotRef, MealDiarySlotValue, MealDiarySlotValue, typeof moveTarget?]> = [
+    [to, targetValue, plan.target],
+    [from, sourceValue, plan.source, moveTarget],
+  ];
+  let meals = weeklyMeals;
+  for (const [slot, baseline, value, target] of edits) {
+    await recordMealDiaryPendingEdit(familyGroupId, {
+      week_start_date: weekKey,
+      day_of_week: slot.dayOfWeek,
+      meal_slot_id: slot.mealSlotId,
+      baseline,
+      dish: value.dish,
+      recipe_id: value.recipe_id,
+      eater_ids: value.eater_ids ?? null,
+      ...(target ? { move_target: target } : {}),
+    });
+    meals = applyLocalSlotValue(
+      meals,
+      weekKey,
+      slot.dayOfWeek,
+      slot.mealSlotId,
+      null,
+      value.dish,
+      value.recipe_id,
+      value.eater_ids ?? null
+    );
+  }
+  queryClient.setQueryData(mealDiaryKeys.weekly(familyGroupId, weekKey), meals);
+  await saveWeeklyMealsCache(familyGroupId, weekKey, meals);
+  return { swap: plan.swap, meals };
 }
 
 function dishBaseline({ dish, recipe_id }: MealDiarySlotValue): MealDiarySlotValue {
@@ -236,6 +295,31 @@ export function useMealDiaryEditor() {
         eater_count: eaterCount,
         is_everyone: eaterIds === null,
       });
+    },
+    [queryClient]
+  );
+
+  /** Returns whether it was a swap, for the screen's announcement. */
+  const moveSlot = useCallback(
+    async (
+      familyGroupId: number,
+      weekKey: string,
+      weeklyMeals: DailyMeal[],
+      from: DiarySlotRef,
+      to: DiarySlotRef,
+      method: 'drag' | 'menu'
+    ) => {
+      const { swap } = await queueMealDiaryMove(
+        queryClient,
+        familyGroupId,
+        weekKey,
+        weeklyMeals,
+        from,
+        to
+      );
+      void flushMealDiaryPending(queryClient, familyGroupId);
+      captureEvent('diary_entry_moved', { method, swap });
+      return swap;
     },
     [queryClient]
   );
@@ -390,5 +474,6 @@ export function useMealDiaryEditor() {
     handleSave,
     handleClear,
     setSlotEaters,
+    moveSlot,
   };
 }

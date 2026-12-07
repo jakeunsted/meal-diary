@@ -6,6 +6,7 @@ import {
   type MealDiarySlotValue,
   type MealDiarySyncResult,
   type MealDiarySyncSlot,
+  type MealDiarySlotRef,
   type MealDiarySyncStatus,
 } from '@meal-diary/shared';
 import { Op, Transaction } from 'sequelize';
@@ -70,6 +71,8 @@ interface ChangeSlot {
   eater_ids?: number[] | null;
   baseline: MealDiarySlotValue;
   reference: MealDiarySlotValue;
+  /** A move's source edit: held back unless this target lands in the same request. */
+  move_target?: MealDiarySlotRef;
 }
 
 interface DayLock {
@@ -204,6 +207,20 @@ const parseChangeRecord = (value: unknown, invalidMessage: string): ChangeSlot =
   );
 };
 
+const parseMoveTarget = (value: unknown): MealDiarySlotRef | undefined => {
+  if (value == null) {
+    return undefined;
+  }
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw new MealDiarySyncValidationError('Invalid move_target');
+  }
+  const record = value as Record<string, unknown>;
+  return {
+    day_of_week: parseDayOfWeek(record.day_of_week),
+    meal_slot_id: parseMealSlotId(record.meal_slot_id),
+  };
+};
+
 export const parseMealDiarySyncSlots = (slots: unknown): MealDiarySyncSlot[] => {
   if (!Array.isArray(slots)) {
     throw new MealDiarySyncValidationError('slots must be an array');
@@ -211,6 +228,7 @@ export const parseMealDiarySyncSlots = (slots: unknown): MealDiarySyncSlot[] => 
 
   return slots.map((slot) => {
     const change = parseChangeRecord(slot, 'Invalid slot');
+    const moveTarget = parseMoveTarget((slot as Record<string, unknown>).move_target);
     return withEaterIds(
       {
         day_of_week: change.day_of_week,
@@ -218,6 +236,7 @@ export const parseMealDiarySyncSlots = (slots: unknown): MealDiarySyncSlot[] => 
         baseline: change.baseline,
         dish: change.dish,
         recipe_id: change.recipe_id,
+        ...(moveTarget ? { move_target: moveTarget } : {}),
       },
       change.eater_ids
     );
@@ -382,7 +401,16 @@ const applyMealDiaryChanges = async (
       );
     }
 
-    for (const slot of changes) {
+    // Plain edits first, so a move's target has a result before its source is decided.
+    const ordered = [
+      ...changes.filter((slot) => !slot.move_target),
+      ...changes.filter((slot) => slot.move_target),
+    ];
+    const slotKey = (ref: MealDiarySlotRef) => `${ref.day_of_week}:${ref.meal_slot_id}`;
+    const sentKeys = new Set(changes.map(slotKey));
+    const landedKeys = new Set<string>();
+
+    for (const slot of ordered) {
       const active = activeById.get(slot.meal_slot_id);
       if (!active) {
         results.push(plainResult(slot, 'slot_removed'));
@@ -418,7 +446,22 @@ const applyMealDiaryChanges = async (
       const baseline = normalizeMealDiarySlotValue(slot.baseline);
 
       if (mealDiarySlotValuesMatch(yours, server)) {
+        landedKeys.add(slotKey(slot));
         results.push(plainResult(slot, 'already_saved'));
+        continue;
+      }
+
+      // Clearing a move's source when its target didn't land would lose the dish: let the review decide.
+      const target = slot.move_target;
+      if (target && sentKeys.has(slotKey(target)) && !landedKeys.has(slotKey(target))) {
+        results.push({
+          day_of_week: slot.day_of_week,
+          meal_slot_id: slot.meal_slot_id,
+          status: 'conflict',
+          yours,
+          theirs: server,
+          baseline,
+        });
         continue;
       }
 
@@ -449,6 +492,7 @@ const applyMealDiaryChanges = async (
         const mealTypes = mealTypesByDay.get(slot.day_of_week) ?? [];
         mealTypes.push(active.legacy_key ?? `slot_${active.id}`);
         mealTypesByDay.set(slot.day_of_week, mealTypes);
+        landedKeys.add(slotKey(slot));
         results.push(plainResult(slot, 'applied'));
         continue;
       }
@@ -482,6 +526,7 @@ const toChangeSlot = (slot: MealDiarySyncSlot): ChangeSlot => {
       recipe_id: slot.recipe_id ?? null,
       baseline,
       reference: baseline,
+      ...(slot.move_target ? { move_target: slot.move_target } : {}),
     },
     slot.eater_ids
   );

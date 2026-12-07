@@ -10,7 +10,14 @@
           <template v-for="slot in displaySlots" :key="slot.key">
           <div
             class="mb-3 flex items-center gap-3"
+            :class="{
+              'opacity-50': slot.mealSlotId != null && slot.mealSlotId === dragSource,
+              'ring-2 ring-primary rounded-lg': slot.mealSlotId != null && slot.mealSlotId === dropTarget,
+            }"
             :data-testid="`${slot.testIdPrefix}-row`"
+            :data-diary-slot="slot.mealSlotId != null ? '' : undefined"
+            :data-day-of-week="slot.mealSlotId != null ? dayOfWeek : undefined"
+            :data-meal-slot-id="slot.mealSlotId ?? undefined"
           >
             <h3 class="shrink-0">{{ slot.label }}</h3>
             <div
@@ -55,6 +62,18 @@
                 @click.stop="$emit('setMeal', slot.emitPayload)"
               >
                 <fa :icon="['fas', 'pencil']" class="text-xs" />
+              </button>
+              <button
+                v-if="movable && slot.mealSlotId != null"
+                type="button"
+                class="btn btn-ghost btn-xs btn-circle shrink-0 touch-none"
+                data-diary-drag-handle
+                :data-dish="slot.meal.name"
+                :data-testid="`move-${slot.testIdPrefix}-button`"
+                :aria-label="t('diaryMove.moveEntry', { dish: slot.meal.name })"
+                @click.stop="(event) => $emit('move', { mealSlotId: slot.mealSlotId }, event)"
+              >
+                <fa :icon="['fas', 'grip-vertical']" class="text-xs" />
               </button>
             </div>
             <button
@@ -147,6 +166,28 @@ const props = defineProps({
     type: Object,
     default: () => ({}),
   },
+  dayOfWeek: {
+    required: false,
+    type: Number,
+    default: null,
+  },
+  // Shows the drag / "Move to…" handle on filled slots
+  movable: {
+    required: false,
+    type: Boolean,
+    default: false,
+  },
+  // meal_slot_id of this day's drag source / drop target, for highlights
+  dragSource: {
+    required: false,
+    type: Number,
+    default: null,
+  },
+  dropTarget: {
+    required: false,
+    type: Number,
+    default: null,
+  },
   // Clash rows keyed by meal_slot_id, or breakfast/lunch/dinner on legacy rows
   clashes: {
     required: false,
@@ -155,7 +196,7 @@ const props = defineProps({
   },
 });
 
-defineEmits(['setMeal', 'setEaters']);
+defineEmits(['setMeal', 'setEaters', 'move']);
 
 const isOpen = ref(!props.isPastDay);
 
