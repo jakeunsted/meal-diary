@@ -1,3 +1,4 @@
+import { planShoppingListMerge } from '@meal-diary/shared';
 import { normalizeMealDiaryWeekKey, weekStartKeyToLocalDate } from '../../composables/mealDiaryWeekKey';
 import { isWeekAheadAllowed } from '../../utils/weekEntitlements';
 
@@ -10,6 +11,8 @@ interface MockApiOptions {
   familyProfiles?: Array<Record<string, any>>;
   /** Slot values seeded into every diary week the mock serves. */
   diaryEntries?: Array<Record<string, any>>;
+  /** Extra items appended to the default shopping list. */
+  shoppingItems?: Array<Record<string, any>>;
 }
 
 export interface EntitlementsFixtureOptions {
@@ -253,6 +256,18 @@ const createMockApiState = (options: MockApiOptions = {}): MockApiState => {
       updated_at: getIsoDate(),
     },
   ];
+
+  for (const [index, extra] of (options.shoppingItems ?? []).entries()) {
+    shoppingListItems.push({
+      ...shoppingListItems[0],
+      id: 1100 + index,
+      checked: false,
+      deleted: false,
+      category: 'other',
+      position: index + 1,
+      ...extra,
+    });
+  }
 
   const shoppingList = {
     id: 10,
@@ -689,7 +704,17 @@ export const installMockApi = (options: MockApiOptions = {}) => {
   }).as('apiAddShoppingItem');
 
   cy.intercept('POST', /\/api\/shopping-list\/\d+\/items\/bulk$/, (req) => {
-    const bulkItems = Array.isArray(req.body?.items) ? req.body.items : [];
+    const requested = Array.isArray(req.body?.items) ? req.body.items : [];
+    // Same merge the API makes, so specs see real merged names.
+    const plan = req.body?.merge === true
+      ? planShoppingListMerge(state.shoppingList.items, requested)
+      : { updates: [], creates: requested, mergedCount: 0 };
+    const renamedItems = plan.updates.map((update: { id: number | string; name: string }) => {
+      const item = state.shoppingList.items.find((entry: Record<string, any>) => entry.id === update.id);
+      Object.assign(item, { name: update.name, updated_at: getIsoDate() });
+      return item;
+    });
+    const bulkItems = plan.creates;
     const createdItems = bulkItems.map((entry: Record<string, any>) => {
       const category = entry.category || 'other';
       const siblingPositions = state.shoppingList.items
@@ -713,7 +738,9 @@ export const installMockApi = (options: MockApiOptions = {}) => {
     req.reply({
       statusCode: 200,
       body: {
-        data: createdItems,
+        data: req.body?.merge === true
+          ? { items: [...createdItems, ...renamedItems], added_count: createdItems.length, merged_count: plan.mergedCount }
+          : createdItems,
       },
     });
   }).as('apiAddShoppingItemBulk');

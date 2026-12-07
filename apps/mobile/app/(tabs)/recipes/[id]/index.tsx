@@ -1,6 +1,7 @@
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { FEATURE_FLAGS, scaleQuantity } from '@meal-diary/shared';
 import { useLocalSearchParams, usePathname, useRouter, type Href } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -32,7 +33,11 @@ import { useFamilyProfiles } from '@/lib/queries/familyProfiles';
 import { buildShoppingListItemsFromRecipe, formatIngredientDisplayLine } from '@/lib/recipe/buildShoppingListItemsFromRecipe';
 import { useCurrentUser, useEntitlements } from '@/lib/queries/profile';
 import { useDeleteRecipe, useRecipe } from '@/lib/queries/recipes';
-import { useBulkAddShoppingListItems } from '@/lib/queries/shoppingList';
+import {
+  previewShoppingListAdd,
+  shoppingListKeys,
+  useBulkAddShoppingListItems,
+} from '@/lib/queries/shoppingList';
 import { isShoppingListOfflineQueuedError } from '@/lib/shopping-list/shoppingListOfflineError';
 import type { RecipeIngredient } from '@/types/recipe';
 
@@ -65,13 +70,15 @@ export default function RecipeDetailScreen() {
   const recipeQuery = useRecipe(parsedRecipeId);
   const allergenTagsEnabled = useFeatureFlag(FEATURE_FLAGS.allergenTags);
   const whosInEnabled = useFeatureFlag(FEATURE_FLAGS.whosIn);
+  const mergeOnAddEnabled = useFeatureFlag(FEATURE_FLAGS.mergeOnAdd);
+  const queryClient = useQueryClient();
   const profilesQuery = useFamilyProfiles(allergenTagsEnabled ? familyGroupId : undefined);
   const deleteRecipeMutation = useDeleteRecipe();
   const bulkAddShoppingListItemsMutation = useBulkAddShoppingListItems();
   const openPaywall = usePaywallStore((state) => state.openPaywall);
   const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
   const [isAddToShoppingListModalVisible, setIsAddToShoppingListModalVisible] = useState(false);
-  const [addToShoppingListMessage, setAddToShoppingListMessage] = useState<string | null>(null);
+  const [addToShoppingListMessage, setAddToShoppingListMessage] = useState<{ text: string; isError: boolean } | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -153,18 +160,33 @@ export default function RecipeDetailScreen() {
 
     setAddToShoppingListMessage(null);
 
+    const items = buildShoppingListItemsFromRecipe(selectedIngredients);
+    const merge = mergeOnAddEnabled;
+    const addedMessage = (added: number, merged: number) => ({
+      isError: false,
+      text: merged === 0
+        ? t('recipeDetail.addedToShoppingList', { count: added })
+        : added === 0
+          ? t('recipeDetail.mergedIntoList', { merged })
+          : t('recipeDetail.addedAndMerged', { added, merged }),
+    });
+    // Offline the server never answers, so the toast uses the same plan the optimistic list used.
+    const preview = merge
+      ? previewShoppingListAdd(queryClient.getQueryData(shoppingListKeys.family(familyGroupId)), items)
+      : null;
+
     try {
-      const items = buildShoppingListItemsFromRecipe(selectedIngredients);
-      await bulkAddShoppingListItemsMutation.mutateAsync({ familyGroupId, items });
+      const result = await bulkAddShoppingListItemsMutation.mutateAsync({ familyGroupId, items, merge });
       captureEvent('recipe_added_to_shopping_list', { item_count: items.length });
       setIsAddToShoppingListModalVisible(false);
-      setAddToShoppingListMessage(t('recipeDetail.addedToShoppingList'));
+      setAddToShoppingListMessage(addedMessage(result.addedCount, result.mergedCount));
     } catch (error) {
       if (isShoppingListOfflineQueuedError(error) || isNetworkError(error)) {
-        const items = buildShoppingListItemsFromRecipe(selectedIngredients);
         captureEvent('recipe_added_to_shopping_list', { item_count: items.length });
         setIsAddToShoppingListModalVisible(false);
-        setAddToShoppingListMessage(t('recipeDetail.addedToShoppingList'));
+        setAddToShoppingListMessage(
+          addedMessage(preview?.creates.length ?? items.length, preview?.mergedCount ?? 0)
+        );
         return;
       }
 
@@ -174,7 +196,7 @@ export default function RecipeDetailScreen() {
         return;
       }
 
-      setAddToShoppingListMessage(t('recipeDetail.addToShoppingListFailed'));
+      setAddToShoppingListMessage({ text: t('recipeDetail.addToShoppingListFailed'), isError: true });
     }
   };
 
@@ -388,12 +410,10 @@ export default function RecipeDetailScreen() {
                 {addToShoppingListMessage ? (
                   <Text
                     className={`mt-2 text-sm ${
-                      addToShoppingListMessage === t('recipeDetail.addedToShoppingList')
-                        ? 'text-green-400'
-                        : 'text-red-400'
+                      addToShoppingListMessage.isError ? 'text-red-400' : 'text-green-400'
                     }`}
                   >
-                    {addToShoppingListMessage}
+                    {addToShoppingListMessage.text}
                   </Text>
                 ) : null}
               </Box>

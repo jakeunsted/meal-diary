@@ -65,6 +65,6 @@ describe('Recipes', () => {
     cy.get('[data-testid="recipe-add-to-list-confirm-button"]').should('not.be.disabled').click();
 
     cy.wait('@apiAddShoppingItemBulk');
-    cy.contains('Ingredients added to shopping list!').should('be.visible');
+    cy.contains('Added 1 item to your shopping list').should('be.visible');
   });
 });

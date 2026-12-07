@@ -146,9 +146,10 @@ describe('applyFamilyRealtimeEvent', () => {
       3
     );
     applyFamilyRealtimeEvent({} as never, 9, 'delete-item', { item: item(2, 'Yogurt'), actorUserId: 8 }, 3);
+    applyFamilyRealtimeEvent({} as never, 9, 'rename-item', { item: item(1, 'Milk (2 l)'), actorUserId: 8 }, 3);
 
     expect(realtime.lists.get(9)?.items).toEqual([
-      expect.objectContaining({ id: 1, checked: true }),
+      expect.objectContaining({ id: 1, name: 'Milk (2 l)', checked: true }),
     ]);
   });
 
