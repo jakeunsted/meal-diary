@@ -13,6 +13,7 @@ vi.mock('@/lib/auth/registerStorage', () => ({
 vi.mock('@/lib/analytics/posthog', () => ({
   identifyUser: vi.fn(),
   resetAnalytics: vi.fn(),
+  setAnalyticsFamilyGroup: vi.fn(),
 }));
 
 vi.mock('@/lib/api/client', () => ({
@@ -56,7 +57,9 @@ vi.mock('@/lib/auth/tokenStorage', () => ({
   setAuthState: vi.fn(),
 }));
 
+import { setAnalyticsFamilyGroup } from '@/lib/analytics/posthog';
 import { useAuthStore } from '@/lib/auth/authStore';
+import type { User } from '@/types/api';
 
 describe('clearSession', () => {
   beforeEach(() => {
@@ -66,5 +69,15 @@ describe('clearSession', () => {
   it('deletes a stored family invite code', async () => {
     await useAuthStore.getState().clearSession();
     expect(clearRegisterCode).toHaveBeenCalledOnce();
+  });
+});
+
+describe('analytics family group', () => {
+  it('follows the user when they join or switch family group', () => {
+    const user = { id: 1, email: 'a@example.com' } as User;
+    useAuthStore.getState().setUser({ ...user, family_group_id: 7 });
+    useAuthStore.getState().setUser({ ...user, family_group_id: 7, first_name: 'Sam' });
+    useAuthStore.getState().setUser({ ...user, family_group_id: 9 });
+    expect(vi.mocked(setAnalyticsFamilyGroup).mock.calls).toEqual([[7], [9]]);
   });
 });
