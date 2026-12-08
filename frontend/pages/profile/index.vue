@@ -28,6 +28,8 @@
       @add-family-member="handleAddFamilyMember"
     />
 
+    <FamilyProfiles v-if="familyProfilesEnabled" class="mt-8" />
+
     <div class="grid gap-6 md:grid-cols-2 items-stretch mt-8">
       <FamilySettings />
       <AccountSettings />
@@ -73,6 +75,8 @@ import { useUserStore } from '~/stores/user';
 import ProfileHeader from '~/components/profile/ProfileHeader.vue';
 import FamilyDetails from '~/components/profile/FamilyDetails.vue';
 import FamilyMembers from '~/components/profile/FamilyMembers.vue';
+import FamilyProfiles from '~/components/profile/FamilyProfiles.vue';
+import { FEATURE_FLAGS } from '@meal-diary/shared';
 import InviteModal from '~/components/profile/InviteModal.vue';
 import AccountSettings from '~/components/profile/AccountSettings.vue';
 import FamilySettings from '~/components/profile/FamilySettings.vue';
@@ -88,6 +92,7 @@ const route = useRoute();
 const router = useRouter();
 const { familyGroup, members: familyMembers, error } = storeToRefs(familyStore);
 const { track } = useAnalytics();
+const { enabled: familyProfilesEnabled } = useFeatureFlag(FEATURE_FLAGS.familyProfiles);
 
 const inviteModal = ref(null);
 

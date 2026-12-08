@@ -5,12 +5,19 @@ vi.mock('../../services/recipe-import/import.service.ts', () => ({
   importRecipeFromUrl: vi.fn(),
 }));
 
-vi.mock('../../services/recipe.service.ts', () => ({
+vi.mock('../../services/recipe.service.ts', async (importOriginal) => ({
+  RecipeDietaryValidationError: (await importOriginal<typeof import('../../services/recipe.service.ts')>())
+    .RecipeDietaryValidationError,
   getRecipesByFamilyGroup: vi.fn(),
   getRecipeById: vi.fn(),
   createRecipe: vi.fn(),
   updateRecipe: vi.fn(),
   deleteRecipe: vi.fn(),
+}));
+
+vi.mock('../../services/recipeSync.service.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/recipeSync.service.ts')>()),
+  applyRecipeSync: vi.fn(),
 }));
 
 vi.mock('../../services/entitlements.service.ts', async () => {
@@ -27,12 +34,14 @@ vi.mock('../../services/entitlements.service.ts', async () => {
 import * as EntitlementsService from '../../services/entitlements.service.ts';
 import * as recipeImportService from '../../services/recipe-import/import.service.ts';
 import * as recipeService from '../../services/recipe.service.ts';
+import { applyRecipeSync } from '../../services/recipeSync.service.ts';
 import {
   createRecipe,
   deleteRecipe,
   getRecipeById,
   getRecipes,
   importRecipeFromUrl,
+  syncRecipe,
   updateRecipe,
 } from '../recipe/recipe.controller.ts';
 import {
@@ -316,5 +325,85 @@ describe('recipe.controller recipes', () => {
     const deleted = mockResponse();
     await deleteRecipe(request({ id: '7' }), deleted);
     expect(deleted.json).toHaveBeenCalledWith({ message: 'Recipe deleted successfully' });
+  });
+
+  describe('allergen and diet tags', () => {
+    const invalidBody = {
+      code: 'recipe_dietary_invalid',
+      message: 'Invalid allergen or diet tags',
+      errors: [{ field: 'allergens', code: 'unknown_key' }],
+    };
+    const dietaryError = () => new recipeService.RecipeDietaryValidationError([
+      { field: 'allergens', code: 'unknown_key' },
+    ]);
+
+    it('forwards allergens and diets on create and update', async () => {
+      vi.mocked(EntitlementsService.assertCanCreateRecipe).mockResolvedValue({} as never);
+      vi.mocked(recipeService.createRecipe).mockResolvedValue({ id: 7 } as never);
+      await createRecipe(
+        request({}, { family_group_id: '10', name: 'Pasta', allergens: ['milk'], diets: ['vegetarian'] }),
+        mockResponse()
+      );
+      expect(recipeService.createRecipe).toHaveBeenCalledWith(expect.objectContaining({
+        allergens: ['milk'],
+        diets: ['vegetarian'],
+      }));
+
+      vi.mocked(recipeService.getRecipeById).mockResolvedValue({
+        dataValues: { family_group_id: 10 },
+      } as never);
+      vi.mocked(recipeService.updateRecipe).mockResolvedValue({ id: 7 } as never);
+      await updateRecipe(request({ id: '7' }, { allergens: [], diets: ['vegan'] }), mockResponse());
+      expect(recipeService.updateRecipe).toHaveBeenCalledWith(
+        7,
+        expect.objectContaining({ allergens: [], diets: ['vegan'] }),
+        5
+      );
+    });
+
+    it('returns 400 recipe_dietary_invalid with errors[] on POST', async () => {
+      vi.mocked(EntitlementsService.assertCanCreateRecipe).mockResolvedValue({} as never);
+      vi.mocked(recipeService.createRecipe).mockRejectedValue(dietaryError());
+      const res = mockResponse();
+      await createRecipe(request({}, { family_group_id: '10', name: 'Pasta', allergens: ['nuts'] }), res);
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json).toHaveBeenCalledWith(invalidBody);
+    });
+
+    it('returns 400 recipe_dietary_invalid with errors[] on PUT', async () => {
+      vi.mocked(recipeService.getRecipeById).mockResolvedValue({
+        dataValues: { family_group_id: 10 },
+      } as never);
+      vi.mocked(recipeService.updateRecipe).mockRejectedValue(dietaryError());
+      const res = mockResponse();
+      await updateRecipe(request({ id: '7' }, { allergens: ['nuts'] }), res);
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json).toHaveBeenCalledWith(invalidBody);
+    });
+
+    it('returns 400 recipe_dietary_invalid with errors[] on sync', async () => {
+      vi.mocked(applyRecipeSync).mockRejectedValue(dietaryError());
+      const res = mockResponse();
+      await syncRecipe(request({ id: '7' }, {
+        baseline: { name: 'Pasta' },
+        recipe: { name: 'Pasta', allergens: ['nuts'] },
+      }), res);
+      expect(applyRecipeSync).toHaveBeenCalledWith(expect.objectContaining({
+        recipe: expect.objectContaining({ allergens: ['nuts'] }),
+      }));
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json).toHaveBeenCalledWith(invalidBody);
+    });
+
+    it('keeps the existing sync payload error for non-array tags', async () => {
+      const res = mockResponse();
+      await syncRecipe(request({ id: '7' }, {
+        baseline: { name: 'Pasta' },
+        recipe: { name: 'Pasta', diets: 'vegan' },
+      }), res);
+      expect(applyRecipeSync).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json).toHaveBeenCalledWith({ message: 'Invalid recipe sync payload' });
+    });
   });
 });

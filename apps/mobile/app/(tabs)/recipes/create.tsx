@@ -1,4 +1,5 @@
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { FEATURE_FLAGS, recipeTagsSavedProperties } from '@meal-diary/shared';
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -21,6 +22,7 @@ import { openPlans } from '@/lib/billing/openPlans';
 import { getEntitlementFeatureFromError } from '@/lib/entitlements/entitlementErrors';
 import { usePaywallStore } from '@/lib/entitlements/paywallStore';
 import { useRecipeEntitlements } from '@/lib/entitlements/useRecipeEntitlements';
+import { useFeatureFlag } from '@/lib/feature-flags/useFeatureFlag';
 import { useCurrentUser, useEntitlements } from '@/lib/queries/profile';
 import { useCreateRecipe, useImportRecipeFromUrl } from '@/lib/queries/recipes';
 import type { CreateRecipePayload, ImportRecipeFromUrlPayload } from '@/types/recipe';
@@ -36,6 +38,7 @@ export default function CreateRecipeScreen() {
   const createRecipeMutation = useCreateRecipe();
   const importRecipeMutation = useImportRecipeFromUrl();
   const openPaywall = usePaywallStore((state) => state.openPaywall);
+  const allergenTagsEnabled = useFeatureFlag(FEATURE_FLAGS.allergenTags);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [creationMode, setCreationMode] = useState<'manual' | 'import' | null>(null);
@@ -96,6 +99,9 @@ export default function CreateRecipeScreen() {
         payload: formData as CreateRecipePayload,
       });
       captureEvent('recipe_created');
+      if (allergenTagsEnabled && formData.allergens) {
+        captureEvent('recipe_tags_saved', recipeTagsSavedProperties(formData, true, 'create'));
+      }
       void entitlementsQuery.refetch();
       router.replace(`/(tabs)/recipes/${recipe.id}` as Href);
     } catch (error) {
@@ -278,6 +284,8 @@ export default function CreateRecipeScreen() {
                   ) : null}
                   <RecipeForm
                     submitLabel={t('recipeForm.createRecipe')}
+                    showDietary={allergenTagsEnabled}
+                    suggestDietary
                     isLoading={createRecipeMutation.isPending}
                     onSubmit={handleCreate}
                     onCancel={() => router.back()}

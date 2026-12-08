@@ -16,9 +16,12 @@ import {
   weeklyMealsMatchWeek,
 } from '~/composables/mealDiaryWeekKey';
 import {
+  mealDiarySlotValuesEqual,
   mealDiarySlotValuesMatch,
   normalizeMealDiaryDish,
   OFFLINE_REQUEST_TIMEOUT_MS,
+  planMealDiaryMove,
+  type MealDiarySlotValue,
   type MealDiarySyncResult,
 } from '@meal-diary/shared';
 import {
@@ -83,6 +86,9 @@ const isSaveNetworkFailure = (error: unknown): boolean => {
     : '';
   return name === 'TypeError' || name === 'FetchError';
 };
+
+const pendingValue = (slot: MealDiaryPendingSlot): MealDiarySlotValue =>
+  slotValue(slot.dish, slot.recipe_id, slot.eater_ids);
 
 const TERMINAL_SYNC_STATUSES = new Set<MealDiarySyncResult['status']>([
   'applied',
@@ -615,7 +621,7 @@ export const useMealDiaryStore = defineStore('mealDiary', {
         if (!day) {
           continue;
         }
-        writeSlotValue(day, pending.meal_slot_id, slotValue(pending.dish, pending.recipe_id));
+        writeSlotValue(day, pending.meal_slot_id, pendingValue(pending));
       }
     },
 
@@ -628,10 +634,32 @@ export const useMealDiaryStore = defineStore('mealDiary', {
       }
       const weekStartDate =
         this.currentWeekStart || normalizeMealDiaryWeekKey(this.getWeekStartDate());
-      const next = slotValue(this.selectedMeal.name, this.selectedMeal.recipeId);
+      const existing = this.pendingForSlot(familyId, weekStartDate, dayOfWeek, mealSlotId);
+      // Keep an earlier queued eater edit when the dish changes afterwards.
+      const next = slotValue(this.selectedMeal.name, this.selectedMeal.recipeId, existing?.eater_ids);
+      await this.queueSlotValue(dayOfWeek, mealSlotId, this.selectedMeal.type, next);
+    },
+
+    async queueSlotValue(
+      dayOfWeek: number,
+      mealSlotId: number,
+      legacyType: string | null,
+      next: MealDiarySlotValue,
+      moveTarget?: { day_of_week: number; meal_slot_id: number }
+    ) {
+      const familyId = this.signedInFamilyId();
+      if (!familyId) {
+        return false;
+      }
+      const weekStartDate =
+        this.currentWeekStart || normalizeMealDiaryWeekKey(this.getWeekStartDate());
       const day = this.weeklyMeals.find((meal) => meal.day_of_week === dayOfWeek);
       const existing = this.pendingForSlot(familyId, weekStartDate, dayOfWeek, mealSlotId);
-      const baseline = existing?.baseline ?? readSlotValue(day, mealSlotId, this.selectedMeal.type);
+      let baseline = existing?.baseline ?? readSlotValue(day, mealSlotId, legacyType);
+      // A dish-only edit leaves eaters out of its baseline, so someone else's eater change can't conflict with it (matches mobile)
+      if (!existing && next.eater_ids === undefined) {
+        baseline = slotValue(baseline.dish, baseline.recipe_id);
+      }
 
       if (mealDiarySlotValuesMatch(baseline, next)) {
         if (existing) {
@@ -663,6 +691,8 @@ export const useMealDiaryStore = defineStore('mealDiary', {
           baseline,
           dish: next.dish,
           recipe_id: next.recipe_id,
+          ...(next.eater_ids !== undefined ? { eater_ids: next.eater_ids } : {}),
+          ...(moveTarget ? { move_target: moveTarget } : {}),
         };
         if (existing) {
           const index = this.pendingSlots.indexOf(existing);
@@ -678,6 +708,47 @@ export const useMealDiaryStore = defineStore('mealDiary', {
       }
       diaryRevision += 1;
       await this.saveToLocalStorage();
+      return true;
+    },
+
+    /** Queue an eaters-only edit with the slot's current dish, then sync. Never uses the legacy PATCH. */
+    async setSlotEaters(dayOfWeek: number, mealSlotId: number, eaterIds: number[] | null) {
+      await this.ensurePendingLoaded();
+      const day = this.weeklyMeals.find((meal) => meal.day_of_week === dayOfWeek);
+      const current = readSlotValue(day, mealSlotId, null);
+      await this.queueSlotValue(
+        dayOfWeek,
+        mealSlotId,
+        null,
+        slotValue(current.dish, current.recipe_id, eaterIds)
+      );
+      await this.flushPending();
+    },
+
+    /**
+     * Move or swap two slots in the open week: target edit, then the source edit tagged with
+     * move_target so the server holds it back if the target conflicts. Returns whether it swapped,
+     * or null when nothing was queued (no signed-in family).
+     */
+    async moveSlot(
+      from: { dayOfWeek: number; mealSlotId: number },
+      to: { dayOfWeek: number; mealSlotId: number }
+    ) {
+      await this.ensurePendingLoaded();
+      const dayOf = (dayOfWeek: number) => this.weeklyMeals.find((meal) => meal.day_of_week === dayOfWeek);
+      const plan = planMealDiaryMove(
+        readSlotValue(dayOf(from.dayOfWeek), from.mealSlotId, null),
+        readSlotValue(dayOf(to.dayOfWeek), to.mealSlotId, null)
+      );
+      if (!(await this.queueSlotValue(to.dayOfWeek, to.mealSlotId, null, plan.target))) {
+        return null;
+      }
+      await this.queueSlotValue(from.dayOfWeek, from.mealSlotId, null, plan.source, {
+        day_of_week: to.dayOfWeek,
+        meal_slot_id: to.mealSlotId,
+      });
+      await this.flushPending();
+      return plan.swap;
     },
 
     clearEntitlementForWeek(weekStartDate: string) {
@@ -732,7 +803,11 @@ export const useMealDiaryStore = defineStore('mealDiary', {
       if (!day) {
         return;
       }
-      writeSlotValue(day, mealSlotId, slotValue(serverSlot.dish, serverSlot.recipe_id));
+      writeSlotValue(
+        day,
+        mealSlotId,
+        slotValue(serverSlot.dish, serverSlot.recipe_id, serverSlot.eater_ids ?? null)
+      );
     },
 
     replaceVisibleWeek(weekStartDate: string, days: DailyMeal[], preserveKeys: Set<string>) {
@@ -759,6 +834,7 @@ export const useMealDiaryStore = defineStore('mealDiary', {
             ...slot,
             dish: pending.dish,
             recipe_id: pending.recipe_id,
+            ...(pending.eater_ids !== undefined ? { eater_ids: pending.eater_ids } : {}),
           };
         });
         return applyLegacyColumnsFromSlots({
@@ -770,7 +846,11 @@ export const useMealDiaryStore = defineStore('mealDiary', {
       diaryRevision += 1;
     },
 
-    async consumeSyncResponse(weekStartDate: string, response: MealDiarySyncResponse) {
+    async consumeSyncResponse(
+      weekStartDate: string,
+      response: MealDiarySyncResponse,
+      sent?: MealDiaryPendingSlot[]
+    ) {
       const familyId = this.signedInFamilyId();
       const dailyMeals = Array.isArray(response?.dailyMeals) ? response.dailyMeals : [];
       const results = Array.isArray(response?.results) ? response.results : [];
@@ -780,6 +860,29 @@ export const useMealDiaryStore = defineStore('mealDiary', {
 
       for (const result of results) {
         if (!TERMINAL_SYNC_STATUSES.has(result.status)) {
+          continue;
+        }
+        const sentSlot = sent?.find(
+          (slot) =>
+            slot.day_of_week === result.day_of_week && slot.meal_slot_id === result.meal_slot_id
+        );
+        const current = this.pendingForSlot(
+          familyId,
+          weekStartDate,
+          result.day_of_week,
+          result.meal_slot_id
+        );
+        if (
+          sentSlot &&
+          current &&
+          (result.status === 'applied' || result.status === 'already_saved') &&
+          !(
+            mealDiarySlotValuesEqual(pendingValue(current), pendingValue(sentSlot)) &&
+            mealDiarySlotValuesEqual(current.baseline, sentSlot.baseline)
+          )
+        ) {
+          // Edited while the sync was in flight: keep it, now based on what the server saved.
+          current.baseline = pendingValue(sentSlot);
           continue;
         }
         this.pendingSlots = this.pendingSlots.filter(
@@ -805,15 +908,22 @@ export const useMealDiaryStore = defineStore('mealDiary', {
         if (result.status !== 'conflict') {
           continue;
         }
-        const yours = result.yours ? slotValue(result.yours.dish, result.yours.recipe_id) : slotValue(null, null);
-        const theirs = result.theirs ? slotValue(result.theirs.dish, result.theirs.recipe_id) : slotValue(null, null);
+        const yours = result.yours
+          ? slotValue(result.yours.dish, result.yours.recipe_id, result.yours.eater_ids)
+          : slotValue(null, null);
+        const theirs = result.theirs
+          ? slotValue(result.theirs.dish, result.theirs.recipe_id, result.theirs.eater_ids)
+          : slotValue(null, null);
         const baseline = result.baseline
-          ? slotValue(result.baseline.dish, result.baseline.recipe_id)
+          ? slotValue(result.baseline.dish, result.baseline.recipe_id, result.baseline.eater_ids)
           : slotValue(null, null);
         const pending = this.pendingForSlot(familyId, weekStartDate, result.day_of_week, result.meal_slot_id);
         if (pending) {
           pending.dish = yours.dish;
           pending.recipe_id = yours.recipe_id;
+          if (yours.eater_ids !== undefined) {
+            pending.eater_ids = yours.eater_ids;
+          }
           pending.baseline = baseline;
         }
         const nextConflict: MealDiarySyncConflict = {
@@ -994,8 +1104,9 @@ export const useMealDiaryStore = defineStore('mealDiary', {
                 meal_slot_id: row.meal_slot_id,
                 dish: normalizeMealDiaryDish(row.yours.dish),
                 recipe_id: row.yours.recipe_id ?? null,
-                expected: slotValue(row.theirs.dish, row.theirs.recipe_id),
-                baseline: slotValue(row.baseline.dish, row.baseline.recipe_id),
+                ...(row.yours.eater_ids !== undefined ? { eater_ids: row.yours.eater_ids } : {}),
+                expected: slotValue(row.theirs.dish, row.theirs.recipe_id, row.theirs.eater_ids),
+                baseline: slotValue(row.baseline.dish, row.baseline.recipe_id, row.baseline.eater_ids),
               })),
             },
           }
@@ -1048,6 +1159,7 @@ export const useMealDiaryStore = defineStore('mealDiary', {
         if (!slots.length) {
           continue;
         }
+        const sent = slots.map((slot) => ({ ...slot, baseline: { ...slot.baseline } }));
         try {
           const { api } = useApi();
           const response = await api<MealDiarySyncResponse>(
@@ -1065,12 +1177,14 @@ export const useMealDiaryStore = defineStore('mealDiary', {
                   baseline: slot.baseline,
                   dish: slot.dish,
                   recipe_id: slot.recipe_id,
+                  ...(slot.eater_ids !== undefined ? { eater_ids: slot.eater_ids } : {}),
+                  ...(slot.move_target ? { move_target: slot.move_target } : {}),
                 })),
               },
             }
           );
           this.clearEntitlementForWeek(weekStartDate);
-          await this.consumeSyncResponse(weekStartDate, response);
+          await this.consumeSyncResponse(weekStartDate, response, sent);
         } catch (error) {
           if (!this.noteSyncError(weekStartDate, error)) {
             console.error('Error syncing meal diary:', error);
@@ -1126,6 +1240,7 @@ export const useMealDiaryStore = defineStore('mealDiary', {
             ...slot,
             dish: pending?.dish ?? local?.dish ?? slot.dish,
             recipe_id: pending?.recipe_id ?? local?.recipe_id ?? slot.recipe_id,
+            ...(pending?.eater_ids !== undefined ? { eater_ids: pending.eater_ids } : {}),
           };
         });
         next = restorePendingLegacyColumns(

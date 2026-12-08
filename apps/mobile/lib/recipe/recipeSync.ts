@@ -191,6 +191,9 @@ export async function saveRecipeEdit(
   const yours = toRecipeSyncValue({
     ...current,
     ...input.payload,
+    // Tags ride along only when the form sent them; undefined keys drop out of the sync value.
+    allergens: input.payload.allergens,
+    diets: input.payload.diets,
     category_ids: input.payload.category_ids
       ?? current?.categories?.map((category) => category.id),
   });
@@ -198,7 +201,7 @@ export async function saveRecipeEdit(
   const pending = getRecipePendingEdits(input.familyGroupId)
     .some((edit) => edit.recipeId === input.recipeId);
 
-  if (Platform.OS === 'android' && (!deviceOnline || pending)) {
+  if (Platform.OS !== 'web' && (!deviceOnline || pending)) {
     const shown = await queueEdit(
       queryClient,
       input.familyGroupId,
@@ -225,7 +228,7 @@ export async function saveRecipeEdit(
     patchStatus(input.familyGroupId, {});
     return saved;
   } catch (error) {
-    if (Platform.OS === 'android' && isNetworkError(error)) {
+    if (Platform.OS !== 'web' && isNetworkError(error)) {
       return queueEdit(
         queryClient,
         input.familyGroupId,
@@ -284,7 +287,7 @@ export async function flushRecipePending(
   queryClient: QueryClient,
   familyGroupId: number
 ): Promise<void> {
-  if (Platform.OS !== 'android') {
+  if (Platform.OS === 'web') {
     return;
   }
   if (flushLocks.has(familyGroupId)) {
@@ -389,7 +392,7 @@ export async function keepRecipeTheirs(
   } else {
     const current = queryClient.getQueryData<Recipe>(recipeKeys.detail(conflict.recipeId));
     if (current) {
-      showRecipe(queryClient, familyGroupId, overlayRecipe(current, conflict.theirs));
+      showRecipe(queryClient, familyGroupId, overlayRecipe(current, conflict.theirs, false));
     }
   }
   patchStatus(familyGroupId, {});

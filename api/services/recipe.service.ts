@@ -1,5 +1,6 @@
 import { Recipe, RecipeIngredient, DailyMeal, DailyMealEntry, FamilyGroup } from '../db/models/associations.ts';
 import { Op, Transaction } from 'sequelize';
+import { validateRecipeDietaryInput, type RecipeDietaryFieldError } from '@meal-diary/shared';
 import sequelize from '../db/models/index.ts';
 import { assertCanCreateRecipe } from './entitlements.service.ts';
 import {
@@ -8,6 +9,28 @@ import {
   ensureDefaultRecipeCategories,
   syncRecipeCategoryAssignments,
 } from './recipeCategories.service.ts';
+
+export class RecipeDietaryValidationError extends Error {
+  readonly code = 'recipe_dietary_invalid';
+
+  constructor(readonly errors: RecipeDietaryFieldError[]) {
+    super('Invalid allergen or diet tags');
+    this.name = 'RecipeDietaryValidationError';
+  }
+}
+
+/**
+ * Validates allergen and diet tags (throws RecipeDietaryValidationError on a bad key) and returns the
+ * column patch: {} when no tags were sent, else the sent tags plus dietary_reviewed_at.
+ * Unsent keys are left out, so create falls back to the column default [] and update leaves them alone.
+ */
+export const recipeDietaryPatchOrThrow = (input: { allergens?: unknown; diets?: unknown }) => {
+  const result = validateRecipeDietaryInput(input);
+  if (!result.ok) {
+    throw new RecipeDietaryValidationError(result.errors);
+  }
+  return result.sent ? { ...result.value, dietary_reviewed_at: new Date() } : {};
+};
 
 export interface IngredientInput {
   id?: number;
@@ -25,6 +48,8 @@ export interface CreateRecipeInput {
   portions?: number;
   ingredients?: IngredientInput[];
   category_ids?: number[];
+  allergens?: unknown;
+  diets?: unknown;
 }
 
 interface UpdateRecipeInput {
@@ -34,6 +59,8 @@ interface UpdateRecipeInput {
   portions?: number;
   ingredients?: IngredientInput[];
   category_ids?: number[];
+  allergens?: unknown;
+  diets?: unknown;
 }
 
 /**
@@ -101,6 +128,7 @@ export const getRecipeById = async (
  * Create a new recipe with ingredients
  */
 export const createRecipe = async (input: CreateRecipeInput): Promise<Recipe> => {
+  const dietary = recipeDietaryPatchOrThrow(input);
   const transaction = await sequelize.transaction();
 
   try {
@@ -121,6 +149,7 @@ export const createRecipe = async (input: CreateRecipeInput): Promise<Recipe> =>
       description: input.description,
       instructions: input.instructions,
       portions: input.portions,
+      ...dietary,
     }, { transaction });
 
     if (input.ingredients && input.ingredients.length > 0) {
@@ -164,6 +193,7 @@ export const updateRecipe = async (
   input: UpdateRecipeInput,
   requestingUserId: number
 ): Promise<Recipe> => {
+  const dietary = recipeDietaryPatchOrThrow(input);
   const transaction = await sequelize.transaction();
 
   try {
@@ -177,6 +207,7 @@ export const updateRecipe = async (
       description: input.description !== undefined ? input.description : recipe.dataValues.description,
       instructions: input.instructions !== undefined ? input.instructions : recipe.dataValues.instructions,
       portions: input.portions !== undefined ? input.portions : recipe.dataValues.portions,
+      ...dietary,
     }, { transaction });
 
     if (input.ingredients !== undefined) {
@@ -255,7 +286,7 @@ export const deleteRecipe = async (recipeId: number): Promise<void> => {
     );
 
     await DailyMealEntry.update(
-      { dish: '', recipe_id: null },
+      { dish: '', recipe_id: null, eater_ids: null },
       { where: { recipe_id: recipeId }, transaction }
     );
 

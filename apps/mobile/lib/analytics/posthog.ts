@@ -101,10 +101,23 @@ export function revokeAnalyticsCapture(): Promise<void> {
   });
 }
 
+/** Every event carries the family group so exit-gate metrics can count groups. Set only once capture is allowed. */
+export function setAnalyticsFamilyGroup(familyGroupId: number | null | undefined): void {
+  if (!posthogClient || !captureAllowed) {
+    return;
+  }
+  if (familyGroupId) {
+    void posthogClient.register({ family_group_id: familyGroupId });
+  } else {
+    void posthogClient.unregister('family_group_id');
+  }
+}
+
 export function identifyUser(user: User): void {
   if (!posthogClient || !user?.id || !captureAllowed) {
     return;
   }
+  setAnalyticsFamilyGroup(user.family_group_id);
 
   const firstName = user.first_name ?? '';
   const lastName = user.last_name ?? '';

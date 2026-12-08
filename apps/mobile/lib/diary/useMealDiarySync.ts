@@ -29,7 +29,7 @@ export function useMealDiarySync(familyGroupId: number | undefined): void {
   const previousFamilyRef = useRef<number | null | undefined>(undefined);
 
   useEffect(() => {
-    if (Platform.OS !== 'android') {
+    if (Platform.OS === 'web') {
       return;
     }
 
@@ -121,7 +121,7 @@ export function useMealDiarySyncStatus(
   );
 
   return useMemo(() => {
-    if (!familyGroupId || Platform.OS !== 'android') {
+    if (!familyGroupId || Platform.OS === 'web') {
       return idleStatus;
     }
 
@@ -141,7 +141,7 @@ export function useMealDiaryReview(): MealDiaryReview | null {
   );
 
   return useMemo(() => {
-    if (Platform.OS !== 'android') {
+    if (Platform.OS === 'web') {
       return null;
     }
     return getOpenMealDiaryReview();

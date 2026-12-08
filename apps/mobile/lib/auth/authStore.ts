@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import { create } from 'zustand';
 
-import { identifyUser, resetAnalytics } from '@/lib/analytics/posthog';
+import { identifyUser, resetAnalytics, setAnalyticsFamilyGroup } from '@/lib/analytics/posthog';
 import { apiFetch } from '@/lib/api/client';
 import { queryClient } from '@/lib/api/queryClient';
 import { logOutPurchases } from '@/lib/billing/purchases';
@@ -78,7 +78,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   logout: async () => {
     const familyGroupId = get().user?.family_group_id;
-    if (familyGroupId && Platform.OS === 'android') {
+    if (familyGroupId && Platform.OS !== 'web') {
       try {
         await flushMealDiaryPending(queryClient, familyGroupId, {
           presentReview: false,
@@ -232,3 +232,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ status: 'signedOut', user: null, entitlements: null });
   },
 }));
+
+// Joining, leaving or switching family group updates the user without a fresh identify.
+useAuthStore.subscribe((state, previous) => {
+  if (state.user?.family_group_id !== previous.user?.family_group_id) {
+    setAnalyticsFamilyGroup(state.user?.family_group_id);
+  }
+});

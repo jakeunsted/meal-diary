@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import type { DailyMeal, MealDiarySyncConflict } from '~/types/MealDiary';
 
@@ -207,5 +207,92 @@ describe('meal diary store', () => {
     );
     expect(store.conflicts).toEqual([]);
     expect(store.reviewWeekStart).toBeNull();
+  });
+
+  describe('eaters', () => {
+    const goOnline = (store: ReturnType<typeof useMealDiaryStore>) => {
+      (globalThis as { __NUXT_CLIENT__?: boolean }).__NUXT_CLIENT__ = true;
+      vi.spyOn(store, 'browserIsOnline').mockReturnValue(true);
+    };
+
+    afterEach(() => {
+      (globalThis as { __NUXT_CLIENT__?: boolean }).__NUXT_CLIENT__ = undefined;
+    });
+
+    it('queues eaters with the current dish and flushes through sync, not PATCH', async () => {
+      const store = useMealDiaryStore();
+      goOnline(store);
+      store.currentWeekStart = WEEK;
+      store.weeklyMeals = [day('Toast')];
+      api.mockResolvedValue({
+        dailyMeals: [day('Toast')],
+        results: [{ status: 'applied', day_of_week: 1, meal_slot_id: 10 }],
+      });
+
+      await store.setSlotEaters(1, 10, [5, 2]);
+
+      expect(api).toHaveBeenCalledTimes(1);
+      expect(api).toHaveBeenCalledWith(
+        '/api/meal-diaries/9/daily-meals/sync',
+        expect.objectContaining({
+          method: 'POST',
+          body: {
+            week_start_date: WEEK,
+            slots: [
+              {
+                day_of_week: 1,
+                meal_slot_id: 10,
+                baseline: { dish: 'Toast', recipe_id: null, eater_ids: null },
+                dish: 'Toast',
+                recipe_id: null,
+                eater_ids: [2, 5],
+              },
+            ],
+          },
+        })
+      );
+      expect(store.pendingSlots).toEqual([]);
+    });
+
+    it('keeps queued eaters when the dish is edited afterwards', async () => {
+      const store = useMealDiaryStore();
+      store.currentWeekStart = WEEK;
+      store.weeklyMeals = [day('Toast')];
+
+      await store.setSlotEaters(1, 10, [2]);
+      store.selectedMeal = { type: 'breakfast', mealSlotId: 10, dayOfWeek: 1, name: 'Eggs', recipeId: null };
+      await store.queueSelectedSlot();
+
+      expect(api).not.toHaveBeenCalled();
+      expect(store.pendingSlots).toEqual([
+        expect.objectContaining({ dish: 'Eggs', eater_ids: [2] }),
+      ]);
+      expect(store.weeklyMeals[0].slots?.[0].eater_ids).toEqual([2]);
+    });
+
+    it('keeps a pending edited during an in-flight sync, rebased on the sent value', async () => {
+      const store = useMealDiaryStore();
+      goOnline(store);
+      store.currentWeekStart = WEEK;
+      store.weeklyMeals = [day('Toast')];
+      await store.queueSlotValue(1, 10, null, { dish: 'Toast', recipe_id: null, eater_ids: [2] });
+
+      api.mockImplementation(async () => {
+        await store.queueSlotValue(1, 10, null, { dish: 'Toast', recipe_id: null, eater_ids: [2, 3] });
+        return {
+          dailyMeals: [day('Toast')],
+          results: [{ status: 'applied', day_of_week: 1, meal_slot_id: 10 }],
+        };
+      });
+      await store.executeFlush();
+
+      expect(store.pendingSlots).toEqual([
+        expect.objectContaining({
+          eater_ids: [2, 3],
+          baseline: { dish: 'Toast', recipe_id: null, eater_ids: [2] },
+        }),
+      ]);
+      expect(store.weeklyMeals[0].slots?.[0].eater_ids).toEqual([2, 3]);
+    });
   });
 });

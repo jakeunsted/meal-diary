@@ -72,6 +72,8 @@ export interface DayMealSlotDto {
   position: number;
   dish: string | null;
   recipe_id: number | null;
+  /** null = everyone */
+  eater_ids: number[] | null;
   legacy_key: LegacyMealKey | null;
 }
 
@@ -693,6 +695,14 @@ export const syncLegacyColumnsToEntries = async (
     if (recipeId !== undefined) {
       patch.recipe_id = recipeId;
     }
+    if (
+      !entryHasContent(
+        dish !== undefined ? dish : entry.dataValues.dish,
+        recipeId !== undefined ? recipeId : entry.dataValues.recipe_id
+      )
+    ) {
+      patch.eater_ids = null;
+    }
     await entry.update(patch, { transaction });
   }
 };
@@ -1182,6 +1192,7 @@ export const buildDaySlotsForWeek = async (
             position: index + 1,
             dish: entry?.dataValues.dish ?? null,
             recipe_id: entry?.dataValues.recipe_id ?? null,
+            eater_ids: entry?.dataValues.eater_ids ?? null,
             legacy_key: legacyKey,
           };
         })
@@ -1200,6 +1211,7 @@ export const buildDaySlotsForWeek = async (
           position: entry.dataValues.position,
           dish: entry.dataValues.dish ?? null,
           recipe_id: entry.dataValues.recipe_id ?? null,
+          eater_ids: entry.dataValues.eater_ids ?? null,
           legacy_key: slotMeta.get(entry.dataValues.meal_slot_id)?.legacy_key ?? null,
         }))
       );
@@ -1221,6 +1233,7 @@ export const buildDaySlotsForWeek = async (
           position: slot.position,
           dish: entry?.dataValues.dish ?? null,
           recipe_id: entry?.dataValues.recipe_id ?? null,
+          eater_ids: entry?.dataValues.eater_ids ?? null,
           legacy_key: slot.legacy_key,
         };
       })
@@ -1240,6 +1253,7 @@ export const applySlotDishUpdates = async (
     meal_slot_id: number;
     dish?: string | null;
     recipe_id?: number | null;
+    eater_ids?: number[] | null;
   }>,
   transaction?: Transaction
 ): Promise<void> => {
@@ -1282,6 +1296,17 @@ export const applySlotDishUpdates = async (
     }
     if (update.recipe_id !== undefined) {
       patch.recipe_id = update.recipe_id;
+    }
+    if (update.eater_ids !== undefined) {
+      patch.eater_ids = update.eater_ids;
+    }
+    if (
+      !entryHasContent(
+        update.dish !== undefined ? update.dish : entry.dataValues.dish,
+        update.recipe_id !== undefined ? update.recipe_id : entry.dataValues.recipe_id
+      )
+    ) {
+      patch.eater_ids = null;
     }
     await entry.update(patch, { transaction });
 

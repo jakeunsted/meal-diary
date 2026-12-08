@@ -31,7 +31,7 @@ const rows = computed(() => [
   {
     key: 'recipeToShopping',
     label: t('pricing.rows.recipeToShopping'),
-    free: t('pricing.values.no'),
+    free: t('pricing.values.yes'),
     plus: t('pricing.values.yes'),
   },
   {

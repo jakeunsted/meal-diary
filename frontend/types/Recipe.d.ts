@@ -1,4 +1,4 @@
-import type { RecipeCategoryStarterKey, RecipeSyncValue } from '@meal-diary/shared';
+import type { Diet, RecipeCategoryStarterKey, RecipeSyncValue, UkAllergen } from '@meal-diary/shared';
 
 export interface RecipeIngredient {
   id?: number;
@@ -27,6 +27,10 @@ export interface Recipe {
   portions?: number | null;
   ingredients?: RecipeIngredient[];
   categories?: RecipeCategory[];
+  allergens?: UkAllergen[];
+  diets?: Diet[];
+  /** Null or missing means the tags have never been checked. */
+  dietary_reviewed_at?: string | null;
   created_at?: string;
   updated_at?: string;
 }

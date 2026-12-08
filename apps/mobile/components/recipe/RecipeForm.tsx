@@ -1,9 +1,20 @@
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { useEffect, useRef, useState } from 'react';
+import {
+  DIETS,
+  DIET_LABEL_KEYS,
+  UK_ALLERGENS,
+  UK_ALLERGEN_LABEL_KEYS,
+  mergeSuggestedAllergens,
+  suggestAllergens,
+  type Diet,
+  type UkAllergen,
+} from '@meal-diary/shared';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, TextInput, View } from 'react-native';
 
 import { RecipeCategoryField } from '@/components/recipe/RecipeCategoryField';
+import { Chip, toggle } from '@/components/ui/Chip';
 import { Box } from '@/components/ui/box';
 import { Button, ButtonSpinner, ButtonText } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
@@ -21,6 +32,10 @@ export type RecipeFormValues = CreateRecipePayload | UpdateRecipePayload;
 
 interface RecipeFormProps {
   initialData?: Recipe | null;
+  /** Show allergen and diet chips and include the tags in submitted values. */
+  showDietary?: boolean;
+  /** Pre-tick allergens suggested from the ingredients (until the recipe is reviewed). */
+  suggestDietary?: boolean;
   submitLabel: string;
   isLoading?: boolean;
   onDirty?: () => void;
@@ -86,6 +101,8 @@ function buildSubmitPayload(
 
 export function RecipeForm({
   initialData,
+  showDietary = false,
+  suggestDietary = false,
   submitLabel,
   isLoading = false,
   onDirty,
@@ -104,6 +121,14 @@ export function RecipeForm({
   );
   const [categoryIds, setCategoryIds] = useState<number[] | null>(() =>
     categoryIdsFromRecipe(initialData)
+  );
+  const [allergens, setAllergens] = useState<UkAllergen[]>(initialData?.allergens ?? []);
+  const [diets, setDiets] = useState<Diet[]>(initialData?.diets ?? []);
+  const [dismissed, setDismissed] = useState<UkAllergen[]>([]);
+  const ingredientNamesKey = ingredients.map((ingredient) => ingredient.name).join('\n');
+  const suggested = useMemo(
+    () => (showDietary && suggestDietary ? suggestAllergens(ingredientNamesKey.split('\n')) : []),
+    [ingredientNamesKey, showDietary, suggestDietary]
   );
   const userQuery = useCurrentUser();
   const familyGroupId = userQuery.data?.family_group_id;
@@ -142,7 +167,34 @@ export function RecipeForm({
     setPortions(initialData.portions != null ? String(initialData.portions) : '');
     setIngredients(mapIngredientsToDraft(initialData.ingredients));
     setCategoryIds(categoryIdsFromRecipe(initialData));
+    setAllergens(initialData.allergens ?? []);
+    setDiets(initialData.diets ?? []);
   }, [initialData]);
+
+  // Runs after the reset above, so a refreshed initialData still gets its suggestions.
+  useEffect(() => {
+    if (!suggested.length) {
+      return;
+    }
+    setAllergens((current) => mergeSuggestedAllergens(current, suggested, dismissed));
+    // `dismissed` is read, not watched: unticking already updates `allergens` directly.
+  }, [suggested, initialData]);
+
+  const handleToggleAllergen = (key: UkAllergen) => {
+    markEdited();
+    const ticking = !allergens.includes(key);
+    setAllergens((current) => toggle(current, key));
+    if (suggested.includes(key)) {
+      setDismissed((current) =>
+        ticking ? current.filter((entry) => entry !== key) : [...current, key]
+      );
+    }
+  };
+
+  const handleToggleDiet = (key: Diet) => {
+    markEdited();
+    setDiets((current) => toggle(current, key));
+  };
 
   const handleToggleCategory = (categoryId: number) => {
     markEdited();
@@ -203,9 +255,15 @@ export function RecipeForm({
       return;
     }
 
-    onSubmit(
-      buildSubmitPayload(name, description, instructions, portions, ingredients, categoryIds)
+    const payload = buildSubmitPayload(
+      name,
+      description,
+      instructions,
+      portions,
+      ingredients,
+      categoryIds
     );
+    onSubmit(showDietary ? { ...payload, allergens, diets } : payload);
   };
 
   const inputClassName =
@@ -278,6 +336,68 @@ export function RecipeForm({
         onRemoveLocked={handleRemoveLockedCategory}
         onAddCustom={handleAddCustomCategory}
       />
+
+      {showDietary ? (
+        <Box testID="recipe-form-dietary">
+          <Text className="mb-2 text-sm font-semibold text-ice">
+            {t('recipeDietary.allergensLabel')}
+          </Text>
+          {suggested.length > 0 ? (
+            <Text className="mb-2 text-xs text-ice/70" testID="recipe-dietary-suggestions-hint">
+              {t('recipeDietary.suggestionsHint')}
+            </Text>
+          ) : null}
+          <View className="flex-row flex-wrap gap-2">
+            {UK_ALLERGENS.map((key) => {
+              const label = t(`dietary.allergens.${UK_ALLERGEN_LABEL_KEYS[key]}`);
+              const isSuggested = suggested.includes(key);
+              return (
+                <View key={key} className="items-center">
+                  <Chip
+                    role="checkbox"
+                    label={label}
+                    accessibilityLabel={
+                      isSuggested ? `${label}, ${t('recipeDietary.suggested')}` : label
+                    }
+                    selected={allergens.includes(key)}
+                    onPress={() => handleToggleAllergen(key)}
+                    testID={`recipe-allergen-${key}`}
+                  />
+                  {isSuggested ? (
+                    <Text
+                      className="mt-0.5 text-[10px] text-ice/60"
+                      importantForAccessibility="no"
+                      testID={`recipe-allergen-suggested-${key}`}
+                    >
+                      {t('recipeDietary.suggested')}
+                    </Text>
+                  ) : null}
+                </View>
+              );
+            })}
+          </View>
+
+          <Text className="mb-2 mt-4 text-sm font-semibold text-ice">
+            {t('recipeDietary.dietsLabel')}
+          </Text>
+          <View className="flex-row flex-wrap gap-2">
+            {DIETS.map((key) => (
+              <Chip
+                key={key}
+                role="checkbox"
+                label={t(`dietary.diets.${DIET_LABEL_KEYS[key]}`)}
+                selected={diets.includes(key)}
+                onPress={() => handleToggleDiet(key)}
+                testID={`recipe-diet-${key}`}
+              />
+            ))}
+          </View>
+
+          <Text className="mt-3 text-xs text-ice/70" testID="recipe-dietary-check-labels">
+            {t('recipeDietary.checkLabels')}
+          </Text>
+        </Box>
+      ) : null}
 
       <Box>
         <Text className="mb-2 text-sm font-semibold text-ice">

@@ -58,6 +58,23 @@
       </div>
     </div>
 
+    <div
+      v-if="selectedRecipeId && clashRows.length"
+      role="status"
+      class="alert alert-warning items-start text-sm mb-4"
+      data-testid="set-meal-clash-warning"
+    >
+      <div>
+        <p class="font-semibold">{{ $t('recipeDietary.clashTitle') }}</p>
+        <ul class="mt-1 space-y-1">
+          <li v-for="row in clashRows" :key="row.eaterId" :data-testid="`clash-row-${row.eaterId}`">
+            <p v-for="line in row.lines" :key="line" class="break-words">{{ line }}</p>
+          </li>
+        </ul>
+        <p class="mt-2 opacity-80">{{ $t('recipeDietary.checkLabels') }}</p>
+      </div>
+    </div>
+
     <div class="flex flex-col items-center gap-2">
       <button
         v-if="openedWithMeal"
@@ -100,6 +117,11 @@ const props = defineProps({
   day: {
     type: Number,
     required: true,
+  },
+  // ClashRow[] from @meal-diary/shared for the selected recipe and the slot's eaters
+  clashRows: {
+    type: Array,
+    default: () => [],
   },
 });
 

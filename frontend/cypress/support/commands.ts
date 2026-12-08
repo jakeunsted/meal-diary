@@ -2,10 +2,12 @@ import { installMockApi } from './mockApi';
 
 interface MockApiOptions {
   userWithoutFamilyGroup?: boolean;
-  entitlementsProfile?: 'premium' | 'free' | 'freeRecipeLimit' | 'trialExpired' | 'paymentFailed' | 'trialExhausted' | 'customMealNamesLapse' | 'customMealNamesLapseNonOwner' | 'alreadyDefault';
+  entitlementsProfile?: 'premium' | 'free' | 'trialExpired' | 'paymentFailed' | 'trialExhausted' | 'customMealNamesLapse' | 'customMealNamesLapseNonOwner' | 'alreadyDefault';
   failResetMealSlots?: boolean;
   recipes?: Array<Record<string, any>>;
   recipeCategories?: Array<Record<string, any>>;
+  familyProfiles?: Array<Record<string, any>>;
+  diaryEntries?: Array<Record<string, any>>;
 }
 
 interface LoginViaUiOptions {
@@ -14,7 +16,8 @@ interface LoginViaUiOptions {
 }
 
 const stubEventSource = (win: Window) => {
-  class FakeEventSource {
+  // ponytail: extends EventTarget so listener-style consumers (Nuxt 4 dev error badge) don't throw
+  class FakeEventSource extends EventTarget {
     static CONNECTING = 0;
     static OPEN = 1;
     static CLOSED = 2;
@@ -26,6 +29,7 @@ const stubEventSource = (win: Window) => {
     url: string;
 
     constructor(url: string) {
+      super();
       this.url = url;
       setTimeout(() => {
         if (this.onopen) {
@@ -73,6 +77,25 @@ Cypress.Commands.add('visitApp', (url: string, options: Partial<Cypress.VisitOpt
       }
     },
   });
+  // Typing before hydration gets wiped by Vue, so wait until the app has mounted.
+  cy.get('#__nuxt').should(($root) => {
+    expect(($root[0] as HTMLElement & { __vue_app__?: unknown }).__vue_app__).to.exist;
+  });
+});
+
+// Answers PostHog's flags request (any host) with exactly these flags; unlisted flags are off
+Cypress.Commands.add('stubFeatureFlags', (flags: Record<string, boolean>) => {
+  cy.intercept(/\/flags\/?\?/, {
+    statusCode: 200,
+    body: {
+      featureFlags: flags,
+      featureFlagPayloads: {},
+      flags: Object.fromEntries(
+        Object.entries(flags).map(([key, enabled]) => [key, { key, enabled, variant: undefined, metadata: {}, reason: {} }])
+      ),
+      errorsWhileComputingFlags: false,
+    },
+  }).as('posthogFlags');
 });
 
 Cypress.Commands.add('loginViaUi', (options: LoginViaUiOptions = {}) => {
@@ -89,6 +112,7 @@ declare global {
       mockApi(options?: MockApiOptions): Chainable<void>;
       visitApp(url: string, options?: Partial<VisitOptions>): Chainable<void>;
       loginViaUi(options?: LoginViaUiOptions): Chainable<void>;
+      stubFeatureFlags(flags: Record<string, boolean>): Chainable<void>;
     }
   }
 }

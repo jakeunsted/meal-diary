@@ -22,6 +22,22 @@ function legacyRecipe(day: DailyMeal, legacyKey: MealType): number | null {
   return day[`${legacyKey}_recipe_id`] ?? null;
 }
 
+/** Pending dish, recipe and (when edited) eaters. Clearing dish and recipe resets eaters to everyone. */
+function pendingSlotFields(
+  pending: MealDiaryPendingSlot
+): Pick<DayMealSlot, 'dish' | 'recipe_id' | 'eater_ids'> {
+  const cleared = pending.dish == null && pending.recipe_id == null;
+  return {
+    dish: pending.dish,
+    recipe_id: pending.recipe_id,
+    ...(cleared
+      ? { eater_ids: null }
+      : pending.eater_ids !== undefined
+        ? { eater_ids: pending.eater_ids }
+        : {}),
+  };
+}
+
 function applyPendingToDay(day: DailyMeal, pendingSlots: MealDiaryPendingSlot[]): DailyMeal {
   const pendingById = new Map(pendingSlots.map((slot) => [slot.meal_slot_id, slot]));
   const slots = (day.slots ?? []).map((slot) => {
@@ -29,11 +45,7 @@ function applyPendingToDay(day: DailyMeal, pendingSlots: MealDiaryPendingSlot[])
     if (!pending) {
       return slot;
     }
-    return {
-      ...slot,
-      dish: pending.dish,
-      recipe_id: pending.recipe_id,
-    };
+    return { ...slot, ...pendingSlotFields(pending) };
   });
 
   let next: DailyMeal = { ...day, slots };
@@ -70,7 +82,8 @@ export function applyLocalSlotValue(
   mealSlotId: number,
   mealType: MealType | null,
   dish: string | null,
-  recipeId: number | null
+  recipeId: number | null,
+  eaterIds?: number[] | null
 ): DailyMeal[] {
   const pending: MealDiaryPendingSlot = {
     week_start_date: weekKey,
@@ -79,6 +92,7 @@ export function applyLocalSlotValue(
     baseline: { dish: null, recipe_id: null },
     dish,
     recipe_id: recipeId,
+    ...(eaterIds !== undefined ? { eater_ids: eaterIds } : {}),
   };
   const index = meals.findIndex((meal) => meal.day_of_week === dayOfWeek);
   const existing = index === -1 ? undefined : meals[index];
@@ -195,11 +209,7 @@ export function mergeRealtimeDailyMeal(
     if (!pending) {
       return slot;
     }
-    return {
-      ...slot,
-      dish: pending.dish,
-      recipe_id: pending.recipe_id,
-    };
+    return { ...slot, ...pendingSlotFields(pending) };
   });
 
   const knownIds = new Set(slots.map((slot) => slot.meal_slot_id));
@@ -213,11 +223,7 @@ export function mergeRealtimeDailyMeal(
     if (!previousSlot) {
       continue;
     }
-    slots.push({
-      ...previousSlot,
-      dish: pending.dish,
-      recipe_id: pending.recipe_id,
-    });
+    slots.push({ ...previousSlot, ...pendingSlotFields(pending) });
   }
 
   slots.sort((left, right) => left.position - right.position);

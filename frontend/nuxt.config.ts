@@ -120,6 +120,7 @@ export default defineNuxtConfig({
         'cog',
         'bars',
         'circle-info',
+        'triangle-exclamation',
       ],
       brands: [],
       regular: [],

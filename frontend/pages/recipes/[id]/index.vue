@@ -67,6 +67,25 @@
         {{ recipe.portions }} {{ $t('portions') }}
       </div>
 
+      <div v-if="serves" class="mb-4">
+        <p data-testid="recipe-serves">
+          {{ recipe.portions
+            ? $t('whosIn.servesWithRecipe', { serves, portions: recipe.portions })
+            : $t('whosIn.serves', { serves }) }}
+        </p>
+        <p class="text-sm text-base-content/60" data-testid="recipe-serves-hint">
+          {{ recipe.portions ? $t('whosIn.recipeScaled', { serves }) : $t('whosIn.recipeNoPortions') }}
+        </p>
+      </div>
+
+      <RecipeDietarySummary
+        v-if="allergenTagsEnabled"
+        :recipe="recipe"
+        :profiles="familyStore.profiles"
+        :profiles-error="familyStore.profilesError"
+        :profiles-loaded="familyStore.profilesLoaded"
+      />
+
       <!-- Ingredients -->
       <div v-if="recipe.ingredients?.length" class="mb-6">
         <h2 class="text-lg font-semibold mb-3">{{ $t('Ingredients') }}</h2>
@@ -123,7 +142,7 @@
     <!-- Add to shopping list modal -->
     <RecipeAddToShoppingListModal
       ref="addToShoppingListModalRef"
-      :ingredients="recipe?.ingredients ?? []"
+      :ingredients="listIngredients"
       :is-submitting="isAddingToShoppingList"
       @confirm="handleConfirmAddToShoppingList"
     />
@@ -152,8 +171,11 @@ definePageMeta({
   middleware: 'auth'
 });
 
+import { FEATURE_FLAGS, scaleQuantity } from '@meal-diary/shared';
 import { useRecipeStore } from '~/stores/recipe';
 import { useUserStore } from '~/stores/user';
+import { useFamilyStore } from '~/stores/family';
+import RecipeDietarySummary from '~/components/recipe/RecipeDietarySummary.vue';
 import { useApi } from '~/composables/useApi';
 import { useToast } from '~/composables/useToast';
 import { extractEntitlementError } from '~/utils/httpError';
@@ -169,6 +191,20 @@ const { track } = useAnalytics();
 const { hasFeature, billing, refreshEntitlements } = useEntitlements();
 const { openPaywall } = usePaywall();
 const { t } = useI18n();
+const familyStore = useFamilyStore();
+const { enabled: allergenTagsEnabled } = useFeatureFlag(FEATURE_FLAGS.allergenTags);
+const { enabled: whosInEnabled } = useFeatureFlag(FEATURE_FLAGS.whosIn);
+const { enabled: mergeOnAddEnabled } = useFeatureFlag(FEATURE_FLAGS.mergeOnAdd);
+
+// Clashes need every family profile
+// ponytail: refetches on each visit so clashes see other members' edits; the last list stays usable meanwhile.
+watch(
+  [allergenTagsEnabled, () => userStore.user?.family_group_id],
+  ([enabled, familyGroupId]) => {
+    if (enabled && familyGroupId) void familyStore.fetchProfiles();
+  },
+  { immediate: true }
+);
 
 const addToShoppingListModalRef = ref<{ showModal: () => void; closeModal: () => void } | null>(null);
 const isAddingToShoppingList = ref(false);
@@ -179,6 +215,23 @@ if (import.meta.client) {
   recipeStore.hydrateCurrentRecipe(parseInt(String(route.params.id)));
 }
 const canAddToShoppingList = hasFeature('recipe_to_shopping_list');
+
+// Servings carried from the diary entry; display-only, never written back to the recipe.
+const serves = computed(() => {
+  const value = Number(route.query.serves);
+  return whosInEnabled.value && Number.isFinite(value) && value > 0 && value <= 24 ? value : null;
+});
+
+const listIngredients = computed<RecipeIngredient[]>(() => {
+  const ingredients = recipe.value?.ingredients ?? [];
+  const portions = recipe.value?.portions;
+  if (!serves.value || !portions) return ingredients;
+  return ingredients.map((ingredient) =>
+    ingredient.quantity == null
+      ? ingredient
+      : { ...ingredient, quantity: scaleQuantity(ingredient.quantity, serves.value as number, portions) }
+  );
+});
 
 const getIngredientKey = (ingredient: RecipeIngredient, index: number): string => {
   return ingredient.id != null ? String(ingredient.id) : `index-${index}`;
@@ -244,7 +297,7 @@ const handleOpenAddToShoppingListModal = () => {
 const handleConfirmAddToShoppingList = async (selectedKeys: string[]) => {
   if (!recipe.value?.ingredients?.length || !userStore.user?.family_group_id) return;
 
-  const selectedIngredients = filterIngredientsBySelectedKeys(recipe.value.ingredients, selectedKeys);
+  const selectedIngredients = filterIngredientsBySelectedKeys(listIngredients.value, selectedKeys);
   if (!selectedIngredients.length) return;
 
   isAddingToShoppingList.value = true;
@@ -254,18 +307,31 @@ const handleConfirmAddToShoppingList = async (selectedKeys: string[]) => {
     const familyGroupId = userStore.user.family_group_id;
     const items = buildShoppingListItemsFromRecipe(selectedIngredients);
 
-    await api(`/api/shopping-list/${familyGroupId}/items/bulk`, {
-      method: 'POST',
-      silent: true,
-      body: {
-        items
+    const merge = mergeOnAddEnabled.value;
+    const result = await api<{ added_count: number; merged_count: number } | unknown[]>(
+      `/api/shopping-list/${familyGroupId}/items/bulk`,
+      {
+        method: 'POST',
+        silent: true,
+        body: merge ? { items, merge } : { items },
       }
-    });
+    );
 
     track('recipe_added_to_shopping_list', { item_count: items.length });
     addToShoppingListModalRef.value?.closeModal();
     const { showSuccess } = useToast();
-    showSuccess('Ingredients added to shopping list!');
+    const merged = !Array.isArray(result) && result ? result.merged_count : 0;
+    const added = !Array.isArray(result) && result ? result.added_count : items.length;
+    if (merged > 0) {
+      track('shopping_items_merged', { merged_count: merged });
+    }
+    showSuccess(
+      merged === 0
+        ? t('recipeDetail.addedToShoppingList', { count: added }, added)
+        : added === 0
+          ? t('recipeDetail.mergedIntoList', { merged })
+          : t('recipeDetail.addedAndMerged', { added, merged })
+    );
   } catch (error) {
     const entitlementError = extractEntitlementError(error);
     if (entitlementError?.feature === 'recipe_to_shopping_list') {

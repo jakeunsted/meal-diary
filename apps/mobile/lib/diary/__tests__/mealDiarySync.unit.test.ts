@@ -439,4 +439,99 @@ describe('meal diary sync', () => {
       expect(getMealDiaryPendingSlots(FAMILY_ID)).toHaveLength(1);
     });
   });
+
+  it('sends eater_ids only when the pending slot has them', async () => {
+    await queueSlot(WEEK, 1, 10, 'Pasta');
+    await recordMealDiaryPendingEdit(FAMILY_ID, {
+      week_start_date: WEEK,
+      day_of_week: 1,
+      meal_slot_id: 11,
+      baseline: { dish: 'Soup', recipe_id: null, eater_ids: null },
+      dish: 'Soup',
+      recipe_id: null,
+      eater_ids: [3, 5],
+    });
+    apiFetchMock.mockResolvedValue({ dailyMeals: [], results: [] });
+
+    await flushMealDiaryPending(queryClient, FAMILY_ID);
+
+    const slots = apiFetchMock.mock.calls[0][1].body.slots;
+    expect('eater_ids' in slots[0]).toBe(false);
+    expect(slots[1]).toMatchObject({
+      eater_ids: [3, 5],
+      baseline: { dish: 'Soup', recipe_id: null, eater_ids: null },
+    });
+  });
+
+  it('keeps a slot edited during the flush with the submitted value as its baseline', async () => {
+    const edit = {
+      week_start_date: WEEK,
+      day_of_week: 1,
+      meal_slot_id: 10,
+      baseline: { dish: 'Pasta', recipe_id: null, eater_ids: null },
+      dish: 'Pasta',
+      recipe_id: null,
+    };
+    await recordMealDiaryPendingEdit(FAMILY_ID, { ...edit, eater_ids: [3] });
+
+    let calls = 0;
+    apiFetchMock.mockImplementation(async () => {
+      calls += 1;
+      if (calls === 1) {
+        // A second tap lands while the first request is in flight.
+        await recordMealDiaryPendingEdit(FAMILY_ID, { ...edit, eater_ids: [3, 5] });
+        void flushMealDiaryPending(queryClient, FAMILY_ID);
+      }
+      return {
+        dailyMeals: [],
+        results: [{ day_of_week: 1, meal_slot_id: 10, status: 'applied' }],
+      };
+    });
+
+    await flushMealDiaryPending(queryClient, FAMILY_ID);
+
+    expect(apiFetchMock).toHaveBeenCalledTimes(2);
+    expect(apiFetchMock.mock.calls[1][1].body.slots[0]).toMatchObject({
+      eater_ids: [3, 5],
+      baseline: { dish: 'Pasta', recipe_id: null, eater_ids: [3] },
+    });
+    expect(getMealDiaryPendingSlots(FAMILY_ID)).toEqual([]);
+  });
+
+  it('copies yours.eater_ids into the pending slot on conflict', async () => {
+    await recordMealDiaryPendingEdit(FAMILY_ID, {
+      week_start_date: WEEK,
+      day_of_week: 1,
+      meal_slot_id: 10,
+      baseline: { dish: 'Pasta', recipe_id: null, eater_ids: null },
+      dish: 'Pasta',
+      recipe_id: null,
+      eater_ids: [3],
+    });
+    apiFetchMock.mockResolvedValue({
+      dailyMeals: [day(1, [mealSlot(10, 'Dinner', 'Pasta', null, 'dinner')])],
+      results: [
+        {
+          day_of_week: 1,
+          meal_slot_id: 10,
+          status: 'conflict',
+          yours: { dish: 'Pasta', recipe_id: null, eater_ids: [3] },
+          theirs: { dish: 'Pasta', recipe_id: null, eater_ids: [5] },
+          baseline: { dish: 'Pasta', recipe_id: null, eater_ids: null },
+        },
+      ],
+    });
+
+    await flushMealDiaryPending(queryClient, FAMILY_ID);
+
+    expect(getMealDiaryPendingSlots(FAMILY_ID)[0]).toMatchObject({ eater_ids: [3] });
+
+    apiFetchMock.mockResolvedValue({ dailyMeals: [], results: [] });
+    await keepMealDiaryMine(queryClient);
+    expect(apiFetchMock.mock.calls[1][1].body.keep_mine[0]).toMatchObject({
+      eater_ids: [3],
+      expected: { eater_ids: [5] },
+    });
+  });
 });
+

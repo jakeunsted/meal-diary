@@ -1,11 +1,16 @@
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { useEffect, useMemo, useState } from 'react';
+import { resolveEaters, servingsNeeded, type ClashRow, type FamilyProfile } from '@meal-diary/shared';
+import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
 
+import { DiaryClashBadge } from '@/components/diary/DiaryClashBadge';
+import { DiaryEaterPicker } from '@/components/diary/DiaryEaterPicker';
 import { Box } from '@/components/ui/box';
 import { Button, ButtonText } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
+import { colors } from '@/constants/theme';
 import type { DayMealSlot, MealType } from '@/types/mealDiary';
 
 interface MealSlotView {
@@ -28,7 +33,66 @@ interface DayFoodPlanCardProps {
   isPastDay?: boolean;
   readOnly?: boolean;
   onSetMeal?: (payload: SetMealPayload) => void;
-  onRecipePress?: (recipeId: number) => void;
+  onRecipePress?: (recipeId: number, serves: number | null) => void;
+  /** Who's in? Empty (flag off or not loaded) hides the picker and Serves line. */
+  profiles?: FamilyProfile[];
+  recipePortions?: Record<number, number | null>;
+  eatersEditable?: boolean;
+  onSetEaters?: (mealSlotId: number, eaterIds: number[] | null) => void;
+  /** Clash rows keyed by slot key (meal_slot_id, or breakfast/lunch/dinner on legacy rows). */
+  clashes?: Record<string, ClashRow[]>;
+  /** Drag to reschedule: shows a move handle on filled slots with a meal_slot_id. */
+  movable?: boolean;
+  dayOfWeek?: number;
+  dragSourceSlotId?: number | null;
+  dropTargetSlotId?: number | null;
+  registerSlot?: (dayOfWeek: number, mealSlotId: number, view: View | null) => void;
+  createMoveGesture?: (dayOfWeek: number, mealSlotId: number, dish: string) => MoveGesture;
+  onMoveTo?: (mealSlotId: number, dish: string) => void;
+}
+
+type MoveGesture = ComponentProps<typeof GestureDetector>['gesture'];
+
+const noop = () => undefined;
+
+function MoveHandle({
+  dayOfWeek,
+  mealSlotId,
+  dish,
+  testIdPrefix,
+  createGesture,
+  onPress,
+}: {
+  dayOfWeek: number;
+  mealSlotId: number;
+  dish: string;
+  testIdPrefix: string;
+  createGesture: (dayOfWeek: number, mealSlotId: number, dish: string) => MoveGesture;
+  onPress: () => void;
+}) {
+  const { t } = useTranslation();
+  // Stable across re-renders so a live drag is not torn down by highlight updates.
+  const gesture = useMemo(
+    () => createGesture(dayOfWeek, mealSlotId, dish),
+    [createGesture, dayOfWeek, dish, mealSlotId]
+  );
+  return (
+    <GestureDetector gesture={gesture}>
+      {/* onLongPress keeps a hold (the drag) from also firing onPress on release. */}
+      <Pressable
+        className="h-11 w-11 items-center justify-center"
+        collapsable={false}
+        onPress={onPress}
+        onLongPress={noop}
+        delayLongPress={160}
+        accessibilityRole="button"
+        accessibilityLabel={t('diaryMove.moveEntry', { dish })}
+        testID={`move-${testIdPrefix}-button`}
+      >
+        <FontAwesome name="bars" size={14} color="rgba(241, 245, 249, 0.6)" />
+      </Pressable>
+    </GestureDetector>
+  );
 }
 
 interface MealRowProps {
@@ -36,11 +100,22 @@ interface MealRowProps {
   meal?: MealSlotView;
   readOnly: boolean;
   testIdPrefix: string;
+  clashRows?: ClashRow[];
   onSetMeal?: () => void;
   onRecipePress?: (recipeId: number) => void;
+  moveHandle?: ReactNode;
 }
 
-function MealRow({ label, meal, readOnly, testIdPrefix, onSetMeal, onRecipePress }: MealRowProps) {
+function MealRow({
+  label,
+  meal,
+  readOnly,
+  testIdPrefix,
+  clashRows = [],
+  onSetMeal,
+  onRecipePress,
+  moveHandle,
+}: MealRowProps) {
   const { t } = useTranslation();
 
   return (
@@ -72,6 +147,9 @@ function MealRow({ label, meal, readOnly, testIdPrefix, onSetMeal, onRecipePress
               </Text>
             </Box>
           </Pressable>
+          {clashRows.length > 0 ? (
+            <DiaryClashBadge rows={clashRows} slotName={label} testIdPrefix={testIdPrefix} />
+          ) : null}
           {!readOnly ? (
             <Pressable
               onPress={onSetMeal}
@@ -81,6 +159,7 @@ function MealRow({ label, meal, readOnly, testIdPrefix, onSetMeal, onRecipePress
               <FontAwesome name="pencil" size={12} color="rgba(241, 245, 249, 0.7)" />
             </Pressable>
           ) : null}
+          {moveHandle}
         </Box>
       ) : !readOnly ? (
         <Box className="flex-1 flex-row justify-end">
@@ -104,6 +183,18 @@ export function DayFoodPlanCard({
   readOnly = false,
   onSetMeal,
   onRecipePress,
+  profiles = [],
+  recipePortions = {},
+  eatersEditable = false,
+  onSetEaters,
+  clashes = {},
+  movable = false,
+  dayOfWeek = 0,
+  dragSourceSlotId = null,
+  dropTargetSlotId = null,
+  registerSlot,
+  createMoveGesture,
+  onMoveTo,
 }: DayFoodPlanCardProps) {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(!isPastDay);
@@ -124,6 +215,8 @@ export function DayFoodPlanCard({
           key: String(slot.meal_slot_id),
           label: slot.name,
           testIdPrefix: slot.legacy_key || `slot-${slot.meal_slot_id}`,
+          mealSlotId: slot.meal_slot_id as number | null,
+          eaterIds: slot.eater_ids ?? null,
           meal: {
             name: slot.dish || '',
             recipeId: slot.recipe_id,
@@ -140,6 +233,8 @@ export function DayFoodPlanCard({
         key: 'breakfast',
         label: t('diary.breakfast'),
         testIdPrefix: 'breakfast',
+        mealSlotId: null,
+        eaterIds: null,
         meal: breakfast,
         payload: { type: 'breakfast' as const, mealSlotId: null },
       },
@@ -147,6 +242,8 @@ export function DayFoodPlanCard({
         key: 'lunch',
         label: t('diary.lunch'),
         testIdPrefix: 'lunch',
+        mealSlotId: null,
+        eaterIds: null,
         meal: lunch,
         payload: { type: 'lunch' as const, mealSlotId: null },
       },
@@ -154,6 +251,8 @@ export function DayFoodPlanCard({
         key: 'dinner',
         label: t('diary.dinner'),
         testIdPrefix: 'dinner',
+        mealSlotId: null,
+        eaterIds: null,
         meal: dinner,
         payload: { type: 'dinner' as const, mealSlotId: null },
       },
@@ -181,17 +280,77 @@ export function DayFoodPlanCard({
 
       {isOpen ? (
         <Box className="bg-base px-6 pb-5 pt-2">
-          {displaySlots.map((slot) => (
-            <MealRow
-              key={slot.key}
-              label={slot.label}
-              meal={slot.meal}
-              readOnly={readOnly}
-              testIdPrefix={slot.testIdPrefix}
-              onSetMeal={onSetMeal ? () => onSetMeal(slot.payload) : undefined}
-              onRecipePress={onRecipePress}
-            />
-          ))}
+          {displaySlots.map((slot) => {
+            const showEaters =
+              Boolean(slot.meal?.name) && slot.mealSlotId != null && profiles.length >= 1;
+            const serves = profiles.length
+              ? servingsNeeded(resolveEaters(slot.eaterIds, profiles))
+              : null;
+            const recipeId = slot.meal?.recipeId ?? null;
+            const portions = recipeId ? (recipePortions[recipeId] ?? null) : null;
+            const mealSlotId = slot.mealSlotId;
+            const dish = slot.meal?.name ?? '';
+            const canMove = movable && mealSlotId != null;
+            return (
+              <View
+                key={slot.key}
+                collapsable={false}
+                ref={canMove && registerSlot ? (view) => registerSlot(dayOfWeek, mealSlotId, view) : undefined}
+                style={[
+                  canMove && dragSourceSlotId === mealSlotId ? { opacity: 0.5 } : null,
+                  canMove && dropTargetSlotId === mealSlotId
+                    ? { borderRadius: 8, outlineWidth: 2, outlineOffset: 2, outlineColor: colors.primary }
+                    : null,
+                ]}
+                testID={canMove ? `diary-slot-${mealSlotId}` : undefined}
+              >
+                <MealRow
+                  label={slot.label}
+                  meal={slot.meal}
+                  readOnly={readOnly}
+                  testIdPrefix={slot.testIdPrefix}
+                  clashRows={clashes[slot.key]}
+                  onSetMeal={onSetMeal ? () => onSetMeal(slot.payload) : undefined}
+                  onRecipePress={
+                    onRecipePress
+                      ? (id) => onRecipePress(id, serves && serves > 0 ? serves : null)
+                      : undefined
+                  }
+                  moveHandle={
+                    canMove && dish && createMoveGesture && onMoveTo ? (
+                      <MoveHandle
+                        dayOfWeek={dayOfWeek}
+                        mealSlotId={mealSlotId}
+                        dish={dish}
+                        testIdPrefix={slot.testIdPrefix}
+                        createGesture={createMoveGesture}
+                        onPress={() => onMoveTo(mealSlotId, dish)}
+                      />
+                    ) : undefined
+                  }
+                />
+                {showEaters ? (
+                  <Box className="mb-3 items-end gap-1">
+                    {profiles.length >= 2 ? (
+                      <DiaryEaterPicker
+                        profiles={profiles}
+                        eaterIds={slot.eaterIds}
+                        slotName={slot.label}
+                        editable={eatersEditable && Boolean(onSetEaters)}
+                        onChange={(ids) => onSetEaters?.(slot.mealSlotId!, ids)}
+                        testID={`${slot.testIdPrefix}-eaters`}
+                      />
+                    ) : null}
+                    <Text className="text-ice/70 text-xs" testID={`${slot.testIdPrefix}-serves`}>
+                      {portions
+                        ? t('whosIn.servesWithRecipe', { serves, portions })
+                        : t('whosIn.serves', { serves })}
+                    </Text>
+                  </Box>
+                ) : null}
+              </View>
+            );
+          })}
         </Box>
       ) : null}
     </Box>

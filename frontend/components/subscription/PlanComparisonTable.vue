@@ -24,7 +24,7 @@ const rows = [
   {
     key: 'family_members',
     labelKey: 'plansPage.rows.familyMembers',
-    free: '2',
+    free: '4',
     premium: '8',
   },
   {
@@ -42,13 +42,13 @@ const rows = [
   {
     key: 'recipes',
     labelKey: 'plansPage.rows.recipes',
-    free: '10',
+    free: '∞',
     premium: '∞',
   },
   {
     key: 'recipe_to_shopping_list',
     labelKey: 'plansPage.rows.recipeToShoppingList',
-    free: '✗',
+    free: '✓',
     premium: '✓',
   },
   {

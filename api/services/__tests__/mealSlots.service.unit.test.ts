@@ -13,6 +13,7 @@ import sequelize from '../../db/models/index.ts';
 import * as sseService from '../sse.service.ts';
 import {
   applyMealNamesResetIfDue,
+  applySlotDishUpdates,
   assertRecipesBelongToFamily,
   assertTodayWithinSkew,
   backfillMealSlots,
@@ -332,6 +333,72 @@ describe('syncLegacyColumnsToEntries', () => {
       expect.objectContaining({ dish: 'Toast' }),
       expect.anything()
     );
+    expect(entry.update.mock.calls[0][0]).not.toHaveProperty('eater_ids');
+  });
+
+  it('resets eater_ids when the legacy dish and recipe end up empty', async () => {
+    vi.spyOn(MealSlot, 'findAll').mockResolvedValue([
+      fakeSlot({ id: 3, name: 'Dinner', position: 3, legacy_key: 'dinner', archived_at: null }),
+    ] as never);
+    const entry = {
+      dataValues: { id: 50, dish: 'Soup', recipe_id: null, eater_ids: [4] },
+      update: vi.fn().mockResolvedValue(undefined),
+    };
+    vi.spyOn(DailyMealEntry, 'findOrCreate').mockResolvedValue([entry as never, false]);
+
+    await syncLegacyColumnsToEntries(1, 99, { dinner: '' });
+
+    expect(entry.update).toHaveBeenCalledWith(
+      expect.objectContaining({ dish: null, eater_ids: null }),
+      expect.anything()
+    );
+  });
+});
+
+describe('applySlotDishUpdates', () => {
+  const setup = (entryValues: Record<string, unknown>) => {
+    vi.spyOn(MealSlot, 'findAll').mockResolvedValue([
+      fakeSlot({ id: 3, name: 'Dinner', position: 3, legacy_key: 'dinner', archived_at: null }),
+      fakeSlot({ id: 4, name: 'Snack', position: 4, legacy_key: null, archived_at: null }),
+    ] as never);
+    vi.spyOn(DailyMeal, 'update').mockResolvedValue([1] as never);
+    vi.spyOn(Subscription, 'findOne').mockResolvedValue(null);
+    const entry = {
+      dataValues: { id: 50, ...entryValues },
+      update: vi.fn().mockResolvedValue(undefined),
+    };
+    vi.spyOn(DailyMealEntry, 'findOrCreate').mockResolvedValue([entry as never, false]);
+    return entry;
+  };
+
+  it('writes eater_ids when given', async () => {
+    const entry = setup({ dish: 'Soup', recipe_id: null, eater_ids: null });
+
+    await applySlotDishUpdates(1, 99, [{ meal_slot_id: 4, eater_ids: [2, 5] }]);
+
+    expect(entry.update).toHaveBeenCalledWith(
+      expect.objectContaining({ eater_ids: [2, 5] }),
+      expect.anything()
+    );
+  });
+
+  it('leaves eater_ids alone when not given and the slot keeps content', async () => {
+    const entry = setup({ dish: 'Soup', recipe_id: null, eater_ids: [2] });
+
+    await applySlotDishUpdates(1, 99, [{ meal_slot_id: 4, dish: 'Stew' }]);
+
+    expect(entry.update.mock.calls[0][0]).not.toHaveProperty('eater_ids');
+  });
+
+  it('resets eater_ids to null when dish and recipe end empty', async () => {
+    const entry = setup({ dish: 'Soup', recipe_id: null, eater_ids: [2] });
+
+    await applySlotDishUpdates(1, 99, [{ meal_slot_id: 3, dish: null, recipe_id: null, eater_ids: [2] }]);
+
+    expect(entry.update).toHaveBeenCalledWith(
+      expect.objectContaining({ dish: null, recipe_id: null, eater_ids: null }),
+      expect.anything()
+    );
   });
 });
 
@@ -581,6 +648,7 @@ describe('meal name reset after Family Plus ends', () => {
           position: 4,
           dish: 'Old',
           recipe_id: null,
+          eater_ids: [7],
         },
       },
       {
@@ -603,6 +671,7 @@ describe('meal name reset after Family Plus ends', () => {
           position: 4,
           dish: 'Crisps',
           recipe_id: null,
+          eater_ids: [2, 4],
         },
       },
       {
@@ -625,6 +694,7 @@ describe('meal name reset after Family Plus ends', () => {
           position: 2,
           dish: 'Soup',
           recipe_id: null,
+          eater_ids: [1],
         },
       },
       {
@@ -674,6 +744,10 @@ describe('meal name reset after Family Plus ends', () => {
       { name: 'Lunch', position: 2, dish: 'Soup', recipe_id: null, legacy_key: 'lunch' },
       { name: 'Dinner', position: 3, dish: null, recipe_id: null, legacy_key: 'dinner' },
     ]);
+    // eater_ids come through on every branch, null when there is no entry row
+    expect(slotsByDay.get(5)?.map((slot) => slot.eater_ids)).toEqual([[7]]);
+    expect(slotsByDay.get(6)?.map((slot) => slot.eater_ids)).toEqual([null, null, null, [2, 4]]);
+    expect(slotsByDay.get(7)?.map((slot) => slot.eater_ids)).toEqual([null, [1], null]);
     expect(DailyMealEntry.destroy).not.toHaveBeenCalled();
   });
 

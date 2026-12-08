@@ -83,6 +83,8 @@
 </template>
 
 <script setup>
+import { FEATURE_FLAGS } from '@meal-diary/shared';
+
 definePageMeta({
   layout: false,
   middleware: ['auth']
@@ -98,6 +100,7 @@ const authStore = useAuthStore();
 const userStore = useUserStore();
 const { api } = useApi();
 const { t } = useI18n();
+const { enabled: familyProfilesEnabled } = useFeatureFlag(FEATURE_FLAGS.familyProfiles);
 
 const resolveJoinErrorMessage = (error) => {
   const entitlement = extractEntitlementError(error);
@@ -146,7 +149,7 @@ const handleSubmit = async () => {
               refreshToken: authStore.refreshToken
             });
           }
-          navigateTo('/diary');
+          navigateTo(familyProfilesEnabled.value ? '/registration/step-3' : '/diary');
         }
       } catch (error) {
         console.error('Create error:', error);
@@ -157,7 +160,9 @@ const handleSubmit = async () => {
         const response = await api('/api/family-groups/join', {
           method: 'POST',
           silent: true,
-          body: { 
+          // Family-full is shown inline via resolveJoinErrorMessage, not the paywall
+          suppressPaywall: true,
+          body: {
             random_identifier: familyKey.value,
             user_id: user.id
           },
@@ -178,7 +183,7 @@ const handleSubmit = async () => {
               refreshToken: authStore.refreshToken
             });
           }
-          navigateTo('/diary');
+          navigateTo(familyProfilesEnabled.value ? '/registration/step-3' : '/diary');
         }
       } catch (error) {
         console.error('Join error:', error);

@@ -14,11 +14,11 @@ export interface PlanLimits {
 
 export const PLANS = {
   free: {
-    maxFamilyMembers: 2,
-    maxRecipes: 10,
+    maxFamilyMembers: 4,
+    maxRecipes: Number.POSITIVE_INFINITY,
     maxWeeksAhead: 1,
     canEditPastWeeks: false,
-    canAddRecipeToShoppingList: false,
+    canAddRecipeToShoppingList: true,
     canCustomizeMealSlots: false,
     canUseCustomRecipeCategories: false,
   },

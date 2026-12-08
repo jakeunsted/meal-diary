@@ -224,8 +224,6 @@ export default function PlansScreen() {
                   'familyMembers',
                   'weeksAhead',
                   'editPastWeeks',
-                  'recipes',
-                  'recipeToShoppingList',
                   'customMealSlots',
                   'customRecipeCategories',
                 ] as const

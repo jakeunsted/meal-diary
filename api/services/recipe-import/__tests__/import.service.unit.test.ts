@@ -55,6 +55,24 @@ describe('recipe-import/import.service', () => {
     expect(result).toEqual({ id: 42 });
   });
 
+  it('sends no tags, so the recipe saves with [] tags and a null dietary_reviewed_at', async () => {
+    vi.mocked(parseRecipeFromUrl).mockResolvedValue({
+      name: 'Peanut noodles',
+      description: null,
+      instructions: null,
+      portions: null,
+      ingredients: [{ name: 'Peanut butter', quantity: 2, unit: 'tbsp' }],
+    } as never);
+    vi.mocked(createRecipe).mockResolvedValue({ id: 43 } as never);
+
+    await importRecipeFromUrl({ family_group_id: 7, created_by: 3, url: 'https://example.com/noodles' });
+
+    const input = vi.mocked(createRecipe).mock.calls[0][0];
+    expect(input).not.toHaveProperty('allergens');
+    expect(input).not.toHaveProperty('diets');
+    expect(input).not.toHaveProperty('dietary_reviewed_at');
+  });
+
   it('propagates parser failures without creating a recipe', async () => {
     vi.mocked(parseRecipeFromUrl).mockRejectedValue(new Error('parse failed'));
 

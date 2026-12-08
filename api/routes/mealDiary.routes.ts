@@ -57,6 +57,86 @@ const router = express.Router();
  *         dinner:
  *           type: string
  *           nullable: true
+ *     EaterIds:
+ *       type: array
+ *       nullable: true
+ *       maxItems: 12
+ *       items:
+ *         type: integer
+ *         minimum: 1
+ *       description: >
+ *         Family profile ids eating this entry. null means everyone. When not null it is
+ *         sorted ascending, deduped and non-empty.
+ *       example: [12, 15]
+ *     DayMealSlot:
+ *       type: object
+ *       properties:
+ *         id:
+ *           type: integer
+ *           description: Entry id, or 0 when the slot has no entry row
+ *         meal_slot_id:
+ *           type: integer
+ *         name:
+ *           type: string
+ *         position:
+ *           type: integer
+ *         dish:
+ *           type: string
+ *           nullable: true
+ *         recipe_id:
+ *           type: integer
+ *           nullable: true
+ *         eater_ids:
+ *           $ref: '#/components/schemas/EaterIds'
+ *         legacy_key:
+ *           type: string
+ *           nullable: true
+ *           enum: [breakfast, lunch, dinner, null]
+ *     MealDiarySlotValue:
+ *       type: object
+ *       required:
+ *         - dish
+ *         - recipe_id
+ *       properties:
+ *         dish:
+ *           type: string
+ *           nullable: true
+ *         recipe_id:
+ *           type: integer
+ *           nullable: true
+ *         eater_ids:
+ *           allOf:
+ *             - $ref: '#/components/schemas/EaterIds'
+ *           description: Optional. Leaving the key out means unchanged (older clients).
+ *     MealDiarySyncResult:
+ *       type: object
+ *       properties:
+ *         day_of_week:
+ *           type: integer
+ *         meal_slot_id:
+ *           type: integer
+ *         status:
+ *           type: string
+ *           enum: [applied, already_saved, conflict, slot_removed, recipe_rejected]
+ *         yours:
+ *           allOf:
+ *             - $ref: '#/components/schemas/MealDiarySlotValue'
+ *           description: Conflict only. Includes eater_ids only when it was sent.
+ *         theirs:
+ *           allOf:
+ *             - $ref: '#/components/schemas/MealDiarySlotValue'
+ *           description: Conflict only. The server value; always includes eater_ids.
+ *         baseline:
+ *           allOf:
+ *             - $ref: '#/components/schemas/MealDiarySlotValue'
+ *           description: Conflict only. Includes eater_ids only when it was sent.
+ *     InvalidEaterIdsError:
+ *       type: object
+ *       properties:
+ *         message:
+ *           type: string
+ *       example:
+ *         message: eater_ids must be null or an array of up to 12 profile ids
  */
 
 /**
@@ -182,6 +262,10 @@ router.get('/:family_group_id', authenticateToken, requireFamilyMember, async (r
  *                     type: string
  *                     nullable: true
  *                     description: The dinner meal
+ *                   slots:
+ *                     type: array
+ *                     items:
+ *                       $ref: '#/components/schemas/DayMealSlot'
  *               example:
  *                 - day_of_week: 1
  *                   breakfast: null
@@ -229,6 +313,10 @@ router.get('/:family_group_id/daily-meals', authenticateToken, requireFamilyMemb
  * /meal-diaries/{family_group_id}/daily-meals:
  *   patch:
  *     summary: Update a specific day's meals for a family group
+ *     description: >
+ *       Legacy route. slot_updates[] are cut down to meal_slot_id, dish and recipe_id, so
+ *       eater_ids sent here is ignored. Clearing a slot's dish and recipe still resets its
+ *       eater_ids to null. Eater edits go through POST /daily-meals/sync.
  *     tags: [MealDiaries]
  *     parameters:
  *       - in: path
@@ -365,11 +453,61 @@ router.patch('/:family_group_id/daily-meals', authenticateToken, requireFamilyMe
  *                     - baseline
  *                     - dish
  *                     - recipe_id
+ *                   properties:
+ *                     day_of_week:
+ *                       type: integer
+ *                       minimum: 1
+ *                       maximum: 7
+ *                     meal_slot_id:
+ *                       type: integer
+ *                     dish:
+ *                       type: string
+ *                       nullable: true
+ *                     recipe_id:
+ *                       type: integer
+ *                       nullable: true
+ *                     eater_ids:
+ *                       allOf:
+ *                         - $ref: '#/components/schemas/EaterIds'
+ *                       description: >
+ *                         Optional. Leaving the key out means unchanged. Ids not in the family are
+ *                         dropped (an empty result becomes null). Reset to null when dish and recipe are empty.
+ *                     baseline:
+ *                       $ref: '#/components/schemas/MealDiarySlotValue'
+ *           example:
+ *             week_start_date: '2026-10-19'
+ *             slots:
+ *               - day_of_week: 3
+ *                 meal_slot_id: 9
+ *                 dish: Lasagne
+ *                 recipe_id: 41
+ *                 eater_ids: [12, 15]
+ *                 baseline:
+ *                   dish: Lasagne
+ *                   recipe_id: 41
+ *                   eater_ids: null
  *     responses:
  *       200:
  *         description: The week after applied writes, plus one result per slot
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 dailyMeals:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                 results:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/MealDiarySyncResult'
  *       400:
- *         description: Invalid family, week, or slot payload. Nothing is written.
+ *         description: Invalid family, week, or slot payload (including malformed eater_ids). Nothing is written.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/InvalidEaterIdsError'
  *       401:
  *         description: Unauthorized
  *       403:
@@ -412,11 +550,54 @@ router.post('/:family_group_id/daily-meals/sync', authenticateToken, requireFami
  *                 type: array
  *                 items:
  *                   type: object
+ *                   required:
+ *                     - day_of_week
+ *                     - meal_slot_id
+ *                     - dish
+ *                     - recipe_id
+ *                     - expected
+ *                     - baseline
+ *                   properties:
+ *                     day_of_week:
+ *                       type: integer
+ *                     meal_slot_id:
+ *                       type: integer
+ *                     dish:
+ *                       type: string
+ *                       nullable: true
+ *                     recipe_id:
+ *                       type: integer
+ *                       nullable: true
+ *                     eater_ids:
+ *                       allOf:
+ *                         - $ref: '#/components/schemas/EaterIds'
+ *                       description: Optional. Leaving the key out means unchanged.
+ *                     expected:
+ *                       $ref: '#/components/schemas/MealDiarySlotValue'
+ *                     baseline:
+ *                       $ref: '#/components/schemas/MealDiarySlotValue'
  *     responses:
  *       200:
  *         description: The week after applied writes, plus one result per slot
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 dailyMeals:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                 results:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/MealDiarySyncResult'
  *       400:
- *         description: Invalid family, week, or slot payload. Nothing is written.
+ *         description: Invalid family, week, or slot payload (including malformed eater_ids). Nothing is written.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/InvalidEaterIdsError'
  *       401:
  *         description: Unauthorized
  *       403:

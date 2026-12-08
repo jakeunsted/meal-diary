@@ -9,6 +9,8 @@ export interface DayMealSlot {
   position: number;
   dish: string | null;
   recipe_id: number | null;
+  /** Who is eating. null = everyone. Absent on caches written before Who's in?. */
+  eater_ids?: number[] | null;
   legacy_key: LegacyMealKey | null;
 }
 

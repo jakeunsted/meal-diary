@@ -1,5 +1,9 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { normalizeMealDiaryDish } from '@meal-diary/shared';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
+import {
+  normalizeMealDiaryDish,
+  planMealDiaryMove,
+  type MealDiarySlotValue,
+} from '@meal-diary/shared';
 import { useCallback, useState } from 'react';
 import { Platform } from 'react-native';
 
@@ -10,6 +14,7 @@ import {
   mealDiaryWeekHasPending,
   recordMealDiaryPendingEdit,
 } from '@/lib/diary/mealDiaryPendingQueue';
+import { flushMealDiaryPending } from '@/lib/diary/mealDiarySync';
 import { saveWeeklyMealsCache } from '@/lib/diary/mealDiaryStorage';
 import { bumpMealDiaryFetchRevision } from '@/lib/diary/mealDiaryFetchRevision';
 import { applyLocalSlotValue } from '@/lib/diary/mealDiarySlotState';
@@ -77,13 +82,14 @@ function readDeviceSlotValue(
   dayOfWeek: number,
   mealType: MealType | null,
   mealSlotId: number
-): { dish: string | null; recipe_id: number | null } {
+): MealDiarySlotValue {
   const dayMeal = weeklyMeals.find((meal) => meal.day_of_week === dayOfWeek);
   const slot = dayMeal?.slots?.find((entry) => entry.meal_slot_id === mealSlotId);
   if (slot) {
     return {
       dish: normalizeMealDiaryDish(slot.dish),
       recipe_id: slot.recipe_id ?? null,
+      eater_ids: slot.eater_ids ?? null,
     };
   }
   if (dayMeal && mealType) {
@@ -97,6 +103,65 @@ function readDeviceSlotValue(
     };
   }
   return { dish: null, recipe_id: null };
+}
+
+export interface DiarySlotRef {
+  dayOfWeek: number;
+  mealSlotId: number;
+}
+
+/**
+ * Queues a move (or swap) as two sync edits: target first, then the source tagged with
+ * move_target so the server holds it back if the target conflicts (a duplicate, never a
+ * lost entry). Applies both locally.
+ */
+export async function queueMealDiaryMove(
+  queryClient: QueryClient,
+  familyGroupId: number,
+  weekKey: string,
+  weeklyMeals: DailyMeal[],
+  from: DiarySlotRef,
+  to: DiarySlotRef
+): Promise<{ swap: boolean; meals: DailyMeal[] }> {
+  bumpMealDiaryFetchRevision(familyGroupId, weekKey);
+  const sourceValue = readDeviceSlotValue(weeklyMeals, from.dayOfWeek, null, from.mealSlotId);
+  const targetValue = readDeviceSlotValue(weeklyMeals, to.dayOfWeek, null, to.mealSlotId);
+  const plan = planMealDiaryMove(sourceValue, targetValue);
+  const moveTarget = { day_of_week: to.dayOfWeek, meal_slot_id: to.mealSlotId };
+  const edits: Array<[DiarySlotRef, MealDiarySlotValue, MealDiarySlotValue, typeof moveTarget?]> = [
+    [to, targetValue, plan.target],
+    [from, sourceValue, plan.source, moveTarget],
+  ];
+  let meals = weeklyMeals;
+  for (const [slot, baseline, value, target] of edits) {
+    await recordMealDiaryPendingEdit(familyGroupId, {
+      week_start_date: weekKey,
+      day_of_week: slot.dayOfWeek,
+      meal_slot_id: slot.mealSlotId,
+      baseline,
+      dish: value.dish,
+      recipe_id: value.recipe_id,
+      eater_ids: value.eater_ids ?? null,
+      ...(target ? { move_target: target } : {}),
+    });
+    meals = applyLocalSlotValue(
+      meals,
+      weekKey,
+      slot.dayOfWeek,
+      slot.mealSlotId,
+      null,
+      value.dish,
+      value.recipe_id,
+      value.eater_ids ?? null
+    );
+  }
+  queryClient.setQueryData(mealDiaryKeys.weekly(familyGroupId, weekKey), meals);
+  await saveWeeklyMealsCache(familyGroupId, weekKey, meals);
+  return { swap: plan.swap, meals };
+}
+
+function dishBaseline({ dish, recipe_id }: MealDiarySlotValue): MealDiarySlotValue {
+  return { dish, recipe_id };
 }
 
 export function useMealDiaryEditor() {
@@ -172,7 +237,7 @@ export function useMealDiaryEditor() {
         week_start_date: weekKey,
         day_of_week: dayOfWeek,
         meal_slot_id: mealSlotId,
-        baseline: readDeviceSlotValue(weeklyMeals, dayOfWeek, mealType, mealSlotId),
+        baseline: dishBaseline(readDeviceSlotValue(weeklyMeals, dayOfWeek, mealType, mealSlotId)),
         dish,
         recipe_id: nextRecipeId,
       });
@@ -187,6 +252,74 @@ export function useMealDiaryEditor() {
       );
       queryClient.setQueryData(mealDiaryKeys.weekly(familyGroupId, weekKey), nextMeals);
       await saveWeeklyMealsCache(familyGroupId, weekKey, nextMeals);
+    },
+    [queryClient]
+  );
+
+  /** Eater edits always go through the sync queue (the legacy PATCH ignores eaters). */
+  const setSlotEaters = useCallback(
+    async (
+      familyGroupId: number,
+      weekKey: string,
+      weeklyMeals: DailyMeal[],
+      dayOfWeek: number,
+      mealSlotId: number,
+      eaterIds: number[] | null,
+      eaterCount: number
+    ) => {
+      const current = readDeviceSlotValue(weeklyMeals, dayOfWeek, null, mealSlotId);
+      bumpMealDiaryFetchRevision(familyGroupId, weekKey);
+      await recordMealDiaryPendingEdit(familyGroupId, {
+        week_start_date: weekKey,
+        day_of_week: dayOfWeek,
+        meal_slot_id: mealSlotId,
+        baseline: current,
+        dish: current.dish,
+        recipe_id: current.recipe_id,
+        eater_ids: eaterIds,
+      });
+      const nextMeals = applyLocalSlotValue(
+        weeklyMeals,
+        weekKey,
+        dayOfWeek,
+        mealSlotId,
+        null,
+        current.dish,
+        current.recipe_id,
+        eaterIds
+      );
+      queryClient.setQueryData(mealDiaryKeys.weekly(familyGroupId, weekKey), nextMeals);
+      await saveWeeklyMealsCache(familyGroupId, weekKey, nextMeals);
+      void flushMealDiaryPending(queryClient, familyGroupId);
+      captureEvent('diary_eaters_set', {
+        eater_count: eaterCount,
+        is_everyone: eaterIds === null,
+      });
+    },
+    [queryClient]
+  );
+
+  /** Returns whether it was a swap, for the screen's announcement. */
+  const moveSlot = useCallback(
+    async (
+      familyGroupId: number,
+      weekKey: string,
+      weeklyMeals: DailyMeal[],
+      from: DiarySlotRef,
+      to: DiarySlotRef,
+      method: 'drag' | 'menu'
+    ) => {
+      const { swap } = await queueMealDiaryMove(
+        queryClient,
+        familyGroupId,
+        weekKey,
+        weeklyMeals,
+        from,
+        to
+      );
+      void flushMealDiaryPending(queryClient, familyGroupId);
+      captureEvent('diary_entry_moved', { method, swap });
+      return swap;
     },
     [queryClient]
   );
@@ -211,7 +344,7 @@ export function useMealDiaryEditor() {
         mealSlotId
       );
       if (
-        Platform.OS === 'android' &&
+        Platform.OS !== 'web' &&
         resolvedMealSlotId != null &&
         (await mealDiaryWeekHasPending(familyGroupId, weekKey))
       ) {
@@ -249,7 +382,7 @@ export function useMealDiaryEditor() {
         }
         closeMealEditor();
       } catch (error) {
-        if (Platform.OS === 'android' && resolvedMealSlotId != null && isNetworkError(error)) {
+        if (Platform.OS !== 'web' && resolvedMealSlotId != null && isNetworkError(error)) {
           await queueOfflineEdit(
             familyGroupId,
             weekKey,
@@ -340,5 +473,7 @@ export function useMealDiaryEditor() {
     updateRecipeSelection,
     handleSave,
     handleClear,
+    setSlotEaters,
+    moveSlot,
   };
 }

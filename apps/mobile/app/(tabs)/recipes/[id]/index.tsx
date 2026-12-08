@@ -1,6 +1,8 @@
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { FEATURE_FLAGS, scaleQuantity } from '@meal-diary/shared';
 import { useLocalSearchParams, usePathname, useRouter, type Href } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
@@ -12,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddRecipeToShoppingListModal } from '@/components/recipe/AddRecipeToShoppingListModal';
+import { RecipeDietarySummary } from '@/components/recipe/RecipeDietarySummary';
 import { RecipeSyncStatusBanner } from '@/components/recipe/RecipeSyncReview';
 import { DeleteRecipeModal } from '@/components/recipe/DeleteRecipeModal';
 import { Box } from '@/components/ui/box';
@@ -25,10 +28,16 @@ import { isNetworkError } from '@/lib/auth/httpError';
 import { getEntitlementFeatureFromError } from '@/lib/entitlements/entitlementErrors';
 import { usePaywallStore } from '@/lib/entitlements/paywallStore';
 import { useRecipeEntitlements } from '@/lib/entitlements/useRecipeEntitlements';
+import { useFeatureFlag } from '@/lib/feature-flags/useFeatureFlag';
+import { useFamilyProfiles } from '@/lib/queries/familyProfiles';
 import { buildShoppingListItemsFromRecipe, formatIngredientDisplayLine } from '@/lib/recipe/buildShoppingListItemsFromRecipe';
 import { useCurrentUser, useEntitlements } from '@/lib/queries/profile';
 import { useDeleteRecipe, useRecipe } from '@/lib/queries/recipes';
-import { useBulkAddShoppingListItems } from '@/lib/queries/shoppingList';
+import {
+  previewShoppingListAdd,
+  shoppingListKeys,
+  useBulkAddShoppingListItems,
+} from '@/lib/queries/shoppingList';
 import { isShoppingListOfflineQueuedError } from '@/lib/shopping-list/shoppingListOfflineError';
 import type { RecipeIngredient } from '@/types/recipe';
 
@@ -51,7 +60,7 @@ export default function RecipeDetailScreen() {
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, serves: servesParam } = useLocalSearchParams<{ id: string; serves?: string }>();
   const recipeId = id ? Number.parseInt(id, 10) : undefined;
   const parsedRecipeId = Number.isFinite(recipeId) ? recipeId : undefined;
   const userQuery = useCurrentUser();
@@ -59,17 +68,40 @@ export default function RecipeDetailScreen() {
   const entitlementsQuery = useEntitlements(familyGroupId);
   const recipeEntitlements = useRecipeEntitlements(entitlementsQuery.data);
   const recipeQuery = useRecipe(parsedRecipeId);
+  const allergenTagsEnabled = useFeatureFlag(FEATURE_FLAGS.allergenTags);
+  const whosInEnabled = useFeatureFlag(FEATURE_FLAGS.whosIn);
+  const mergeOnAddEnabled = useFeatureFlag(FEATURE_FLAGS.mergeOnAdd);
+  const queryClient = useQueryClient();
+  const profilesQuery = useFamilyProfiles(allergenTagsEnabled ? familyGroupId : undefined);
   const deleteRecipeMutation = useDeleteRecipe();
   const bulkAddShoppingListItemsMutation = useBulkAddShoppingListItems();
   const openPaywall = usePaywallStore((state) => state.openPaywall);
   const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
   const [isAddToShoppingListModalVisible, setIsAddToShoppingListModalVisible] = useState(false);
-  const [addToShoppingListMessage, setAddToShoppingListMessage] = useState<string | null>(null);
+  const [addToShoppingListMessage, setAddToShoppingListMessage] = useState<{ text: string; isError: boolean } | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   const recipe = recipeQuery.data;
   const isLoading = recipeQuery.isLoading && !recipe;
+  const servesValue = Number(servesParam);
+  const serves =
+    whosInEnabled && Number.isFinite(servesValue) && servesValue > 0 && servesValue <= 24
+      ? servesValue
+      : null;
+  // Display-only scaling for the add-to-list modal; the recipe itself is never changed.
+  const listIngredients = useMemo(() => {
+    const ingredients = recipe?.ingredients ?? [];
+    const portions = recipe?.portions;
+    if (!serves || !portions) {
+      return ingredients;
+    }
+    return ingredients.map((ingredient) =>
+      ingredient.quantity == null
+        ? ingredient
+        : { ...ingredient, quantity: scaleQuantity(ingredient.quantity, serves, portions) }
+    );
+  }, [recipe?.ingredients, recipe?.portions, serves]);
 
   useEffect(() => {
     if (!parsedRecipeId || recipe?.id == null) {
@@ -81,7 +113,11 @@ export default function RecipeDetailScreen() {
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      await Promise.all([recipeQuery.refetch(), entitlementsQuery.refetch()]);
+      await Promise.all([
+        recipeQuery.refetch(),
+        entitlementsQuery.refetch(),
+        allergenTagsEnabled && familyGroupId ? profilesQuery.refetch() : null,
+      ]);
     } finally {
       setIsRefreshing(false);
     }
@@ -117,25 +153,46 @@ export default function RecipeDetailScreen() {
       return;
     }
 
-    const selectedIngredients = filterIngredientsBySelectedKeys(recipe.ingredients, selectedKeys);
+    const selectedIngredients = filterIngredientsBySelectedKeys(listIngredients, selectedKeys);
     if (!selectedIngredients.length) {
       return;
     }
 
     setAddToShoppingListMessage(null);
 
+    const items = buildShoppingListItemsFromRecipe(selectedIngredients);
+    const merge = mergeOnAddEnabled;
+    const addedMessage = (added: number, merged: number) => ({
+      isError: false,
+      text: merged === 0
+        ? t('recipeDetail.addedToShoppingList', { count: added })
+        : added === 0
+          ? t('recipeDetail.mergedIntoList', { merged })
+          : t('recipeDetail.addedAndMerged', { added, merged }),
+    });
+    // Offline the server never answers, so the toast uses the same plan the optimistic list used.
+    const preview = merge
+      ? previewShoppingListAdd(queryClient.getQueryData(shoppingListKeys.family(familyGroupId)), items)
+      : null;
+
     try {
-      const items = buildShoppingListItemsFromRecipe(selectedIngredients);
-      await bulkAddShoppingListItemsMutation.mutateAsync({ familyGroupId, items });
+      const result = await bulkAddShoppingListItemsMutation.mutateAsync({ familyGroupId, items, merge });
       captureEvent('recipe_added_to_shopping_list', { item_count: items.length });
       setIsAddToShoppingListModalVisible(false);
-      setAddToShoppingListMessage(t('recipeDetail.addedToShoppingList'));
+      if (result.mergedCount > 0) {
+        captureEvent('shopping_items_merged', { merged_count: result.mergedCount });
+      }
+      setAddToShoppingListMessage(addedMessage(result.addedCount, result.mergedCount));
     } catch (error) {
       if (isShoppingListOfflineQueuedError(error) || isNetworkError(error)) {
-        const items = buildShoppingListItemsFromRecipe(selectedIngredients);
         captureEvent('recipe_added_to_shopping_list', { item_count: items.length });
+        if (preview && preview.mergedCount > 0) {
+          captureEvent('shopping_items_merged', { merged_count: preview.mergedCount });
+        }
         setIsAddToShoppingListModalVisible(false);
-        setAddToShoppingListMessage(t('recipeDetail.addedToShoppingList'));
+        setAddToShoppingListMessage(
+          addedMessage(preview?.creates.length ?? items.length, preview?.mergedCount ?? 0)
+        );
         return;
       }
 
@@ -145,7 +202,7 @@ export default function RecipeDetailScreen() {
         return;
       }
 
-      setAddToShoppingListMessage(t('recipeDetail.addToShoppingListFailed'));
+      setAddToShoppingListMessage({ text: t('recipeDetail.addToShoppingListFailed'), isError: true });
     }
   };
 
@@ -281,6 +338,30 @@ export default function RecipeDetailScreen() {
               </View>
             ) : null}
 
+            {serves ? (
+              <View className="mb-4 gap-1">
+                <Text className="text-sm text-ice" testID="recipe-serves">
+                  {recipe.portions
+                    ? t('whosIn.servesWithRecipe', { serves, portions: recipe.portions })
+                    : t('whosIn.serves', { serves })}
+                </Text>
+                <Text className="text-xs text-ice/70">
+                  {recipe.portions
+                    ? t('whosIn.recipeScaled', { serves })
+                    : t('whosIn.recipeNoPortions')}
+                </Text>
+              </View>
+            ) : null}
+
+            {allergenTagsEnabled ? (
+              <RecipeDietarySummary
+                recipe={recipe}
+                profiles={profilesQuery.data}
+                profilesError={profilesQuery.isError}
+                onReview={handleEdit}
+              />
+            ) : null}
+
             {recipe.ingredients && recipe.ingredients.length > 0 ? (
               <Box className="mb-6">
                 <Heading className="mb-3 text-lg text-ice" size="md">
@@ -335,12 +416,10 @@ export default function RecipeDetailScreen() {
                 {addToShoppingListMessage ? (
                   <Text
                     className={`mt-2 text-sm ${
-                      addToShoppingListMessage === t('recipeDetail.addedToShoppingList')
-                        ? 'text-green-400'
-                        : 'text-red-400'
+                      addToShoppingListMessage.isError ? 'text-red-400' : 'text-green-400'
                     }`}
                   >
-                    {addToShoppingListMessage}
+                    {addToShoppingListMessage.text}
                   </Text>
                 ) : null}
               </Box>
@@ -362,7 +441,7 @@ export default function RecipeDetailScreen() {
 
       <AddRecipeToShoppingListModal
         visible={isAddToShoppingListModalVisible}
-        ingredients={recipe?.ingredients ?? []}
+        ingredients={listIngredients}
         isSubmitting={bulkAddShoppingListItemsMutation.isPending}
         onClose={() => setIsAddToShoppingListModalVisible(false)}
         onConfirm={(selectedKeys) => void handleConfirmAddToShoppingList(selectedKeys)}

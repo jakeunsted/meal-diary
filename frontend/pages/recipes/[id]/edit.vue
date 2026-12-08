@@ -31,6 +31,8 @@
       :initialData="recipe"
       :submitLabel="$t('Save Changes')"
       :isLoading="recipeStore.saving"
+      :show-dietary="allergenTagsEnabled"
+      :suggest-dietary="!recipe.dietary_reviewed_at"
       @submit="handleUpdate"
       @dirty="handleFormDirty"
       @cancel="router.push(recipePath)"
@@ -52,7 +54,7 @@ definePageMeta({
   middleware: 'auth'
 });
 
-import { toRecipeSyncValue } from '@meal-diary/shared';
+import { FEATURE_FLAGS, recipeTagsSavedProperties, toRecipeSyncValue } from '@meal-diary/shared';
 import { useRecipeStore } from '~/stores/recipe';
 import { useUserStore } from '~/stores/user';
 import RecipeForm from '~/components/recipe/RecipeForm.vue';
@@ -66,6 +68,7 @@ const recipeStore = useRecipeStore();
 const userStore = useUserStore();
 const { track } = useAnalytics();
 const { openPaywall } = usePaywall();
+const { enabled: allergenTagsEnabled } = useFeatureFlag(FEATURE_FLAGS.allergenTags);
 
 const recipe = computed(() => recipeStore.currentRecipe);
 const categoryIds = ref([]);
@@ -107,12 +110,17 @@ const handleRetry = () => {
 };
 
 const handleUpdate = async (formData) => {
+  // Read before saving: the save stamps dietary_reviewed_at
+  const wasSuggesting = !recipe.value?.dietary_reviewed_at;
   try {
     await recipeStore.updateRecipe(parseInt(route.params.id), {
       ...formData,
       category_ids: categoryIds.value,
     }, baseline.value);
     track('recipe_edited');
+    if (allergenTagsEnabled.value && formData.allergens) {
+      track('recipe_tags_saved', recipeTagsSavedProperties(formData, wasSuggesting, 'edit'));
+    }
     router.push(recipePath.value);
   } catch (error) {
     const entitlementError = extractEntitlementError(error);

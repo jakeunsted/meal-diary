@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as billingService from '../billing.service.ts';
 import {
+  assertCanAddFamilyMember,
   assertCanCreateRecipe,
   assertCanNavigateWeek,
   EntitlementRequiredError,
@@ -91,7 +92,14 @@ describe('entitlements.service', () => {
       const result = await resolveEntitlements(1, 10);
 
       expect(result.plan).toBe('free');
-      expect(result.limits.maxRecipes).toBe(10);
+      expect(result.limits.maxFamilyMembers).toBe(4);
+      expect(result.limits.maxRecipes).toBe(Number.POSITIVE_INFINITY);
+      expect(result.limits.canAddRecipeToShoppingList).toBe(true);
+      expect(result.limits.maxWeeksAhead).toBe(1);
+      expect(result.limits.canEditPastWeeks).toBe(false);
+      expect(result.features.recipes).toBe(true);
+      expect(result.features.recipe_to_shopping_list).toBe(true);
+      expect(result.features.custom_meal_slots).toBe(false);
       expect(result.billing.isOwner).toBe(true);
       expect(result.billing.ownerDisplayName).toBe('Alex');
       expect(result.billing.trialAvailable).toBe(true);
@@ -216,7 +224,7 @@ describe('entitlements.service', () => {
   });
 
   describe('assertCanCreateRecipe', () => {
-    it('throws when recipe limit is reached', async () => {
+    it('allows recipe creation past 10 on free', async () => {
       vi.spyOn(Subscription, 'findOrCreate').mockResolvedValue([
         {
           dataValues: {
@@ -243,7 +251,7 @@ describe('entitlements.service', () => {
       vi.spyOn(User, 'count').mockResolvedValue(1 as never);
       vi.spyOn(Recipe, 'count').mockResolvedValue(10 as never);
 
-      await expect(assertCanCreateRecipe(1, 10)).rejects.toBeInstanceOf(EntitlementRequiredError);
+      await expect(assertCanCreateRecipe(1, 10)).resolves.toMatchObject({ plan: 'free' });
     });
 
     it('counts members and recipes on the caller transaction', async () => {
@@ -284,6 +292,73 @@ describe('entitlements.service', () => {
         where: { family_group_id: 1 },
         transaction,
       });
+    });
+  });
+
+  describe('assertCanAddFamilyMember', () => {
+    const mockFamily = (status: string, memberCount: number) => {
+      vi.spyOn(Subscription, 'findOrCreate').mockResolvedValue([
+        {
+          dataValues: {
+            family_group_id: 1,
+            plan: 'free',
+            status,
+            is_complimentary: false,
+            trial_ends_at: null,
+            trial_expired_prompt_seen_at: null,
+            payment_failed_at: null,
+          },
+        },
+        false,
+      ] as never);
+
+      vi.spyOn(FamilyGroup, 'findByPk').mockResolvedValue({
+        dataValues: { id: 1, created_by: 10 },
+      } as never);
+
+      vi.spyOn(User, 'findByPk').mockResolvedValue({
+        dataValues: { id: 10, username: 'owner' },
+      } as never);
+
+      vi.spyOn(Subscription, 'findOne').mockResolvedValue({
+        dataValues: {
+          meal_names_reset_effective_on: null,
+          meal_names_reset_applied_at: null,
+        },
+      } as never);
+      vi.spyOn(MealSlot, 'findAll').mockResolvedValue(
+        ['Breakfast', 'Lunch', 'Dinner'].map((name, index) => ({
+          dataValues: { id: index + 1, name, position: index + 1, legacy_key: null, archived_at: null },
+        })) as never
+      );
+      vi.spyOn(User, 'count').mockResolvedValue(memberCount as never);
+      vi.spyOn(Recipe, 'count').mockResolvedValue(0 as never);
+    };
+
+    it('allows a 4th member on free with 3 members', async () => {
+      mockFamily('active', 3);
+
+      await expect(assertCanAddFamilyMember(1, 10)).resolves.toMatchObject({ plan: 'free' });
+    });
+
+    it('throws family_members on free with 4 members', async () => {
+      mockFamily('active', 4);
+
+      await expect(assertCanAddFamilyMember(1, 10)).rejects.toMatchObject({
+        name: 'EntitlementRequiredError',
+        feature: 'family_members',
+      });
+    });
+
+    it('blocks new members after a lapse with 6 members', async () => {
+      mockFamily('expired', 6);
+
+      const result = await resolveEntitlements(1, 10);
+      expect(result.features.family_members).toBe(false);
+
+      const error = await assertCanAddFamilyMember(1, 10).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(EntitlementRequiredError);
+      expect((error as EntitlementRequiredError).feature).toBe('family_members');
     });
   });
 

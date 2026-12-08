@@ -90,6 +90,16 @@ export default defineNuxtPlugin((nuxtApp) => {
   let posthogReady = false;
   let gaReady = false;
 
+  // Every event carries the family group so exit-gate metrics can count groups, not just people.
+  const syncFamilyGroup = () => {
+    if (!posthogReady) return;
+    const familyGroupId = useAuthStore().user?.family_group_id;
+    try {
+      if (familyGroupId) posthog.register({ family_group_id: familyGroupId });
+      else posthog.unregister('family_group_id');
+    } catch { /* ignore */ }
+  };
+
   const initPostHog = () => {
     if (posthogReady) return;
     const key = config.public.posthogPublicKey as string | undefined;
@@ -122,6 +132,7 @@ export default defineNuxtPlugin((nuxtApp) => {
         });
       } catch { /* ignore */ }
     }
+    syncFamilyGroup();
 
     if (import.meta.dev) {
       console.log('[analytics] PostHog ready for feature flags; capture disabled in local/dev');
@@ -191,11 +202,15 @@ export default defineNuxtPlugin((nuxtApp) => {
               });
             } catch { /* ignore */ }
           }
+          syncFamilyGroup();
         }
       }
     },
     { immediate: false }
   );
+
+  // Login, logout, joining or switching family group
+  watch(() => useAuthStore().user?.family_group_id, syncFamilyGroup);
 
   loadConsent().then((state) => {
     if (state === true) enableAnalyticsCapture();

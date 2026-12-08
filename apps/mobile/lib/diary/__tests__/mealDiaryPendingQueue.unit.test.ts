@@ -148,4 +148,61 @@ describe('meal diary pending queue', () => {
     expect(storage.store.has('meal-diary-pending:9')).toBe(false);
     expect(storage.store.has('meal-diary-pending:4')).toBe(true);
   });
+
+  it('records eater_ids, keeps them on a later dish edit and reloads them', async () => {
+    const edit = { week_start_date: WEEK, day_of_week: 1, meal_slot_id: 10 };
+    await recordMealDiaryPendingEdit(4, {
+      ...edit,
+      baseline: { dish: 'Pasta', recipe_id: null, eater_ids: null },
+      dish: 'Pasta',
+      recipe_id: null,
+      eater_ids: [5, 3, 3],
+    });
+    await recordMealDiaryPendingEdit(4, {
+      ...edit,
+      baseline: { dish: 'Pasta', recipe_id: null },
+      dish: 'Soup',
+      recipe_id: null,
+    });
+
+    const expected = {
+      ...edit,
+      baseline: { dish: 'Pasta', recipe_id: null, eater_ids: null },
+      dish: 'Soup',
+      recipe_id: null,
+      eater_ids: [3, 5],
+    };
+    expect(getMealDiaryPendingSlots(4)).toEqual([expected]);
+    expect(await loadMealDiaryPendingQueue(4)).toEqual([expected]);
+  });
+
+  it('removes an eaters-only edit set back to the baseline', async () => {
+    const edit = {
+      week_start_date: WEEK,
+      day_of_week: 1,
+      meal_slot_id: 10,
+      baseline: { dish: 'Pasta', recipe_id: null, eater_ids: null },
+      dish: 'Pasta',
+      recipe_id: null,
+    };
+    await recordMealDiaryPendingEdit(4, { ...edit, eater_ids: [3] });
+    expect(getMealDiaryPendingSlots(4)).toHaveLength(1);
+
+    await recordMealDiaryPendingEdit(4, { ...edit, eater_ids: null });
+    expect(getMealDiaryPendingSlots(4)).toEqual([]);
+  });
+
+  it('keeps an eater edit when a dish-only pending returns to its baseline', async () => {
+    const edit = { week_start_date: WEEK, day_of_week: 1, meal_slot_id: 10 };
+    await recordMealDiaryPendingEdit(4, { ...edit, baseline, dish: 'Pasta', recipe_id: null });
+    await recordMealDiaryPendingEdit(4, {
+      ...edit,
+      baseline: { dish: 'Pasta', recipe_id: null, eater_ids: null },
+      dish: null,
+      recipe_id: null,
+      eater_ids: [3],
+    });
+
+    expect(getMealDiaryPendingSlots(4)).toHaveLength(1);
+  });
 });

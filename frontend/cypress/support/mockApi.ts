@@ -1,12 +1,18 @@
+import { planShoppingListMerge } from '@meal-diary/shared';
 import { normalizeMealDiaryWeekKey, weekStartKeyToLocalDate } from '../../composables/mealDiaryWeekKey';
 import { isWeekAheadAllowed } from '../../utils/weekEntitlements';
 
 interface MockApiOptions {
   userWithoutFamilyGroup?: boolean;
-  entitlementsProfile?: 'premium' | 'free' | 'freeRecipeLimit' | 'trialExpired' | 'paymentFailed' | 'trialExhausted' | 'customMealNamesLapse' | 'customMealNamesLapseNonOwner' | 'alreadyDefault';
+  entitlementsProfile?: 'premium' | 'free' | 'trialExpired' | 'paymentFailed' | 'trialExhausted' | 'customMealNamesLapse' | 'customMealNamesLapseNonOwner' | 'alreadyDefault';
   failResetMealSlots?: boolean;
   recipes?: Array<Record<string, any>>;
   recipeCategories?: Array<Record<string, any>>;
+  familyProfiles?: Array<Record<string, any>>;
+  /** Slot values seeded into every diary week the mock serves. */
+  diaryEntries?: Array<Record<string, any>>;
+  /** Extra items appended to the default shopping list. */
+  shoppingItems?: Array<Record<string, any>>;
 }
 
 export interface EntitlementsFixtureOptions {
@@ -27,31 +33,33 @@ export interface EntitlementsFixtureOptions {
 export const createEntitlementsFixture = (options: EntitlementsFixtureOptions = {}) => {
   const plan = options.plan ?? 'premium';
   const isPremium = plan === 'premium';
+  const maxFamilyMembers = isPremium ? 8 : 4;
+  const familyMemberCount = options.usage?.familyMemberCount ?? 1;
 
   return {
     plan,
     status: options.status ?? (isPremium ? 'active' : 'active'),
     isComplimentary: false,
     features: {
-      family_members: options.features?.family_members ?? true,
+      family_members: options.features?.family_members ?? familyMemberCount < maxFamilyMembers,
       weeks_ahead: options.features?.weeks_ahead ?? true,
       edit_past_weeks: options.features?.edit_past_weeks ?? isPremium,
       recipes: options.features?.recipes ?? true,
-      recipe_to_shopping_list: options.features?.recipe_to_shopping_list ?? isPremium,
+      recipe_to_shopping_list: options.features?.recipe_to_shopping_list ?? true,
       custom_meal_slots: options.features?.custom_meal_slots ?? isPremium,
       custom_recipe_categories: options.features?.custom_recipe_categories ?? isPremium,
     },
     limits: {
-      maxFamilyMembers: isPremium ? 8 : 2,
-      maxRecipes: isPremium ? Number.POSITIVE_INFINITY : 10,
+      maxFamilyMembers,
+      maxRecipes: Number.POSITIVE_INFINITY,
       maxWeeksAhead: isPremium ? Number.POSITIVE_INFINITY : 1,
       canEditPastWeeks: isPremium,
-      canAddRecipeToShoppingList: isPremium,
+      canAddRecipeToShoppingList: true,
       canCustomizeMealSlots: isPremium,
       canUseCustomRecipeCategories: isPremium,
     },
     usage: {
-      familyMemberCount: options.usage?.familyMemberCount ?? 1,
+      familyMemberCount,
       recipeCount: options.usage?.recipeCount ?? 1,
     },
     trial: options.trial ?? undefined,
@@ -74,12 +82,6 @@ const resolveEntitlementsProfile = (profile: MockApiOptions['entitlementsProfile
   switch (profile) {
     case 'free':
       return createEntitlementsFixture({ plan: 'free' });
-    case 'freeRecipeLimit':
-      return createEntitlementsFixture({
-        plan: 'free',
-        features: { recipes: false },
-        usage: { recipeCount: 10 },
-      });
     case 'trialExpired':
       return createEntitlementsFixture({
         plan: 'free',
@@ -135,6 +137,8 @@ interface MockApiState {
   shoppingList: Record<string, any>;
   recipes: Array<Record<string, any>>;
   recipeCategories: Array<Record<string, any>>;
+  familyProfiles: Array<Record<string, any>>;
+  diaryWeeks: Record<string, Array<Record<string, any>>>;
   entitlements: Record<string, any>;
 }
 
@@ -169,6 +173,7 @@ const createWeeklyMeals = (weekStartDate: string) => {
     position: slot.position,
     dish: null,
     recipe_id: null,
+    eater_ids: null,
     legacy_key: slot.legacy_key,
   }));
 
@@ -184,6 +189,24 @@ const createWeeklyMeals = (weekStartDate: string) => {
     slots: slots.map((slot) => ({ ...slot })),
   }));
 };
+
+const createFamilyProfileFixture = (overrides: Record<string, any> = {}) => ({
+  id: 1,
+  family_group_id: 1,
+  user_id: null,
+  display_name: 'Member',
+  age_band: 'adult',
+  portion: 1,
+  allergens: [],
+  diets: [],
+  dislikes: [],
+  dietary_consent_at: null,
+  created_at: getIsoDate(),
+  updated_at: getIsoDate(),
+  ...overrides,
+});
+
+const DEFAULT_PORTION_BY_AGE_BAND: Record<string, number> = { adult: 1, teen: 1, child: 0.5, toddler: 0.25 };
 
 const createMockApiState = (options: MockApiOptions = {}): MockApiState => {
   const weekStartDate = getCurrentWeekStartKey();
@@ -234,6 +257,18 @@ const createMockApiState = (options: MockApiOptions = {}): MockApiState => {
     },
   ];
 
+  for (const [index, extra] of (options.shoppingItems ?? []).entries()) {
+    shoppingListItems.push({
+      ...shoppingListItems[0],
+      id: 1100 + index,
+      checked: false,
+      deleted: false,
+      category: 'other',
+      position: index + 1,
+      ...extra,
+    });
+  }
+
   const shoppingList = {
     id: 10,
     family_group_id: 1,
@@ -251,6 +286,9 @@ const createMockApiState = (options: MockApiOptions = {}): MockApiState => {
       instructions: 'Cook pasta, bake with sauce.',
       portions: 4,
       categories: [],
+      allergens: [],
+      diets: [],
+      dietary_reviewed_at: null,
       ingredients: [
         { id: 1, recipe_id: 501, name: 'Pasta', quantity: 500, unit: 'g' },
         { id: 2, recipe_id: 501, name: 'Tomato sauce', quantity: 1, unit: 'jar' },
@@ -264,6 +302,9 @@ const createMockApiState = (options: MockApiOptions = {}): MockApiState => {
     family_group_id: recipe.family_group_id ?? 1,
     created_by: recipe.created_by ?? 1,
     categories: recipe.categories ?? [],
+    allergens: recipe.allergens ?? [],
+    diets: recipe.diets ?? [],
+    dietary_reviewed_at: recipe.dietary_reviewed_at ?? null,
   }));
   const recipeCategories = options.recipeCategories ?? [
     { id: 1, family_group_id: 1, name: 'Breakfast', is_default: true, default_key: 'breakfast', assignable: true },
@@ -282,6 +323,14 @@ const createMockApiState = (options: MockApiOptions = {}): MockApiState => {
     shoppingList,
     recipes,
     recipeCategories,
+    // A new family starts with only the user's own auto-created profile
+    diaryWeeks: {},
+    familyProfiles: options.familyProfiles?.map((profile) => createFamilyProfileFixture(profile)) ?? [
+      createFamilyProfileFixture({ id: 1, user_id: 1, display_name: 'Meal' }),
+      ...(options.userWithoutFamilyGroup
+        ? []
+        : [createFamilyProfileFixture({ id: 2, user_id: 2, display_name: 'family_member' })]),
+    ],
     entitlements: resolveEntitlementsProfile(options.entitlementsProfile),
   };
 };
@@ -320,6 +369,42 @@ const categoryNameMessage = (code: string) => {
 
 export const installMockApi = (options: MockApiOptions = {}) => {
   const state = createMockApiState(options);
+
+  // Writes a slot value the way the API does: legacy columns follow, and clearing dish+recipe resets eaters.
+  const writeDiarySlot = (day: Record<string, any>, value: Record<string, any>) => {
+    const slot = day.slots.find((entry: Record<string, any>) => entry.meal_slot_id === value.meal_slot_id);
+    if (!slot) {
+      return false;
+    }
+    slot.dish = value.dish ?? null;
+    slot.recipe_id = value.recipe_id ?? null;
+    if (value.eater_ids !== undefined) {
+      slot.eater_ids = value.eater_ids;
+    }
+    if (!slot.dish && slot.recipe_id == null) {
+      slot.eater_ids = null;
+    }
+    if (slot.legacy_key) {
+      day[slot.legacy_key] = slot.dish;
+      day[`${slot.legacy_key}_recipe_id`] = slot.recipe_id;
+    }
+    return true;
+  };
+
+  // ponytail: weeks are only stored once seeded or synced; otherwise GET keeps serving a fresh empty week.
+  const diaryWeek = (weekStartDate: string, create = false) => {
+    if (!state.diaryWeeks[weekStartDate] && (create || options.diaryEntries?.length)) {
+      const week = createWeeklyMeals(weekStartDate);
+      for (const entry of options.diaryEntries ?? []) {
+        const day = week.find((candidate) => candidate.day_of_week === entry.day_of_week);
+        if (day) {
+          writeDiarySlot(day, entry);
+        }
+      }
+      state.diaryWeeks[weekStartDate] = week;
+    }
+    return state.diaryWeeks[weekStartDate];
+  };
   let nextItemId = 2000;
   let nextRecipeId = 900;
   let nextCategoryId = Math.max(
@@ -619,7 +704,17 @@ export const installMockApi = (options: MockApiOptions = {}) => {
   }).as('apiAddShoppingItem');
 
   cy.intercept('POST', /\/api\/shopping-list\/\d+\/items\/bulk$/, (req) => {
-    const bulkItems = Array.isArray(req.body?.items) ? req.body.items : [];
+    const requested = Array.isArray(req.body?.items) ? req.body.items : [];
+    // Same merge the API makes, so specs see real merged names.
+    const plan = req.body?.merge === true
+      ? planShoppingListMerge(state.shoppingList.items, requested)
+      : { updates: [], creates: requested, mergedCount: 0 };
+    const renamedItems = plan.updates.map((update: { id: number | string; name: string }) => {
+      const item = state.shoppingList.items.find((entry: Record<string, any>) => entry.id === update.id);
+      Object.assign(item, { name: update.name, updated_at: getIsoDate() });
+      return item;
+    });
+    const bulkItems = plan.creates;
     const createdItems = bulkItems.map((entry: Record<string, any>) => {
       const category = entry.category || 'other';
       const siblingPositions = state.shoppingList.items
@@ -643,7 +738,9 @@ export const installMockApi = (options: MockApiOptions = {}) => {
     req.reply({
       statusCode: 200,
       body: {
-        data: createdItems,
+        data: req.body?.merge === true
+          ? { items: [...createdItems, ...renamedItems], added_count: createdItems.length, merged_count: plan.mergedCount }
+          : createdItems,
       },
     });
   }).as('apiAddShoppingItemBulk');
@@ -747,11 +844,32 @@ export const installMockApi = (options: MockApiOptions = {}) => {
       return;
     }
 
+    const stored = diaryWeek(weekStartDate);
     req.reply({
       statusCode: 200,
-      body: createWeeklyMeals(weekStartDate),
+      body: stored ? JSON.parse(JSON.stringify(stored)) : createWeeklyMeals(weekStartDate),
     });
   }).as('apiGetMealDiary');
+
+  // Default sync: apply every slot (including eater_ids) and report it applied.
+  cy.intercept('POST', /\/api\/meal-diaries\/\d+\/daily-meals\/sync$/, (req) => {
+    const weekStartDate = req.body?.week_start_date || getCurrentWeekStartKey();
+    const week = diaryWeek(weekStartDate, true);
+    const slots: Array<Record<string, any>> = Array.isArray(req.body?.slots) ? req.body.slots : [];
+    const results = slots.map((slot) => {
+      const day = week.find((candidate) => candidate.day_of_week === slot.day_of_week);
+      const applied = day ? writeDiarySlot(day, slot) : false;
+      return {
+        day_of_week: slot.day_of_week,
+        meal_slot_id: slot.meal_slot_id,
+        status: applied ? 'applied' : 'slot_removed',
+      };
+    });
+    req.reply({
+      statusCode: 200,
+      body: { dailyMeals: JSON.parse(JSON.stringify(week)), results },
+    });
+  }).as('apiSyncMealDiaryDefault');
 
   cy.intercept('PATCH', /\/api\/meal-diaries\/\d+\/daily-meals$/, (req) => {
     const incomingMeal = req.body;
@@ -909,6 +1027,95 @@ export const installMockApi = (options: MockApiOptions = {}) => {
     req.reply({ statusCode: 200, body: { ok: true } });
   }).as('apiDeleteRecipeCategory');
 
+  // Family profiles: enough of the API's rules to drive the UI (consent, self-only, linked, limit)
+  let nextProfileId = 100;
+  const hasHealthData = (profile: Record<string, any>) =>
+    (profile.allergens?.length ?? 0) > 0 || (profile.diets?.length ?? 0) > 0;
+  const consentRequired = () => ({
+    statusCode: 400,
+    body: {
+      code: 'family_profile_invalid',
+      message: 'Invalid family profile',
+      errors: [{ field: 'dietary_consent', code: 'required' }],
+    },
+  });
+  const applyConsent = (profile: Record<string, any>, body: Record<string, any>) => {
+    if (!hasHealthData(profile)) {
+      profile.dietary_consent_at = null;
+    } else if (body.dietary_consent === true && !profile.dietary_consent_at) {
+      profile.dietary_consent_at = getIsoDate();
+    }
+  };
+
+  cy.intercept('GET', /\/api\/family-groups\/\d+\/members-profiles$/, (req) => {
+    req.reply({ statusCode: 200, body: { profiles: state.familyProfiles } });
+  }).as('apiGetFamilyProfiles');
+
+  cy.intercept('POST', /\/api\/family-groups\/\d+\/members-profiles$/, (req) => {
+    const { dietary_consent: _consent, ...body } = req.body ?? {};
+    if (state.familyProfiles.length >= 12) {
+      req.reply({ statusCode: 400, body: { code: 'family_profile_limit', message: 'A family can have up to 12 profiles' } });
+      return;
+    }
+    const profile = createFamilyProfileFixture({
+      ...body,
+      id: nextProfileId++,
+      user_id: null,
+      portion: body.portion ?? DEFAULT_PORTION_BY_AGE_BAND[body.age_band] ?? 1,
+    });
+    if (hasHealthData(profile) && req.body?.dietary_consent !== true) {
+      req.reply(consentRequired());
+      return;
+    }
+    applyConsent(profile, req.body ?? {});
+    state.familyProfiles.push(profile);
+    req.reply({ statusCode: 201, body: { profile } });
+  }).as('apiCreateFamilyProfile');
+
+  cy.intercept('PATCH', /\/api\/family-groups\/\d+\/members-profiles\/\d+$/, (req) => {
+    const profileId = Number(req.url.split('/').pop());
+    const profile = state.familyProfiles.find((entry) => entry.id === profileId);
+    if (!profile) {
+      req.reply({ statusCode: 404, body: { message: 'Profile not found' } });
+      return;
+    }
+    const { dietary_consent: _consent, ...body } = req.body ?? {};
+    const touchesHealthData = body.allergens !== undefined || body.diets !== undefined;
+    if (touchesHealthData && profile.user_id !== null && profile.user_id !== state.activeUser.id) {
+      req.reply({ statusCode: 403, body: { code: 'family_profile_dietary_self_only', message: 'Forbidden' } });
+      return;
+    }
+    const next = { ...profile, ...body, updated_at: getIsoDate() };
+    if (hasHealthData(next) && !profile.dietary_consent_at && req.body?.dietary_consent !== true) {
+      req.reply(consentRequired());
+      return;
+    }
+    applyConsent(next, req.body ?? {});
+    Object.assign(profile, next);
+    req.reply({ statusCode: 200, body: { profile } });
+  }).as('apiUpdateFamilyProfile');
+
+  cy.intercept('DELETE', /\/api\/family-groups\/\d+\/members-profiles\/\d+$/, (req) => {
+    const profileId = Number(req.url.split('/').pop());
+    const profile = state.familyProfiles.find((entry) => entry.id === profileId);
+    if (!profile) {
+      req.reply({ statusCode: 404, body: { message: 'Profile not found' } });
+      return;
+    }
+    if (profile.user_id !== null) {
+      req.reply({
+        statusCode: 409,
+        body: { code: 'family_profile_linked', message: "This profile belongs to a member of the family and can't be removed" },
+      });
+      return;
+    }
+    state.familyProfiles = state.familyProfiles.filter((entry) => entry.id !== profileId);
+    req.reply({ statusCode: 204 });
+  }).as('apiDeleteFamilyProfile');
+
+  // Sending either tag key (even []) marks the recipe as reviewed, as the API does
+  const hasDietaryTags = (body: Record<string, any>) => 'allergens' in body || 'diets' in body;
+
   cy.intercept('GET', /\/api\/recipes\/family\/\d+(\?.*)?$/, (req) => {
     const search = req.query.search?.toString().toLowerCase() || '';
     const filteredRecipes = search
@@ -928,7 +1135,10 @@ export const installMockApi = (options: MockApiOptions = {}) => {
       created_at: getIsoDate(),
       updated_at: getIsoDate(),
       categories: [],
+      allergens: [],
+      diets: [],
       ...body,
+      dietary_reviewed_at: hasDietaryTags(body) ? getIsoDate() : null,
     };
     const applied = replyCategoryIds(req, { categories: [] }, categoryIds);
     if (!applied.ok) {
@@ -967,6 +1177,7 @@ export const installMockApi = (options: MockApiOptions = {}) => {
       ...state.recipes[recipeIndex],
       ...body,
       categories: applied.categories,
+      ...(hasDietaryTags(body) ? { dietary_reviewed_at: getIsoDate() } : {}),
       updated_at: getIsoDate(),
     };
     req.reply({ statusCode: 200, body: presentRecipe(state.recipes[recipeIndex]) });

@@ -4,8 +4,10 @@ import {
   applyLegacyColumnsFromSlots,
   cloneServerWeek,
   isMealDiaryPendingSlot,
+  normalizePendingSlot,
   readSlotValue,
   restorePendingLegacyColumns,
+  slotValue,
   writeSlotValue,
 } from './mealDiarySync';
 
@@ -69,7 +71,7 @@ describe('meal diary sync helpers', () => {
   it('reads and writes a slot, including the legacy column', () => {
     const source = day();
 
-    expect(readSlotValue(source, 10, 'breakfast')).toEqual({ dish: 'Porridge', recipe_id: 4 });
+    expect(readSlotValue(source, 10, 'breakfast')).toEqual({ dish: 'Porridge', recipe_id: 4, eater_ids: null });
     writeSlotValue(source, 10, { dish: 'Eggs', recipe_id: null });
 
     expect(source.slots?.[0].dish).toBe('Eggs');
@@ -94,5 +96,35 @@ describe('meal diary sync helpers', () => {
 
     expect(next.breakfast).toBe('Eggs');
     expect(next.lunch).toBeNull();
+  });
+
+  it('adds eater_ids to a slot value only when given', () => {
+    expect(slotValue('Soup', null)).not.toHaveProperty('eater_ids');
+    expect(slotValue('Soup', null, null)).toEqual({ dish: 'Soup', recipe_id: null, eater_ids: null });
+    expect(slotValue('Soup', null, [3, 1, 3])).toEqual({ dish: 'Soup', recipe_id: null, eater_ids: [1, 3] });
+  });
+
+  it('writes eaters and resets them when the slot is cleared', () => {
+    const source = day();
+    writeSlotValue(source, 11, { dish: 'Apple', recipe_id: null, eater_ids: [2] });
+    expect(source.slots?.[1].eater_ids).toEqual([2]);
+
+    writeSlotValue(source, 11, { dish: 'Pear', recipe_id: null });
+    expect(source.slots?.[1].eater_ids).toEqual([2]);
+
+    writeSlotValue(source, 11, { dish: null, recipe_id: null });
+    expect(source.slots?.[1].eater_ids).toBeNull();
+  });
+
+  it('keeps eater_ids on a pending slot and its baseline when present', () => {
+    const next = normalizePendingSlot({
+      ...pending(),
+      eater_ids: [5, 2],
+      baseline: { dish: 'Porridge', recipe_id: 4, eater_ids: null },
+    });
+    expect(next.eater_ids).toEqual([2, 5]);
+    expect(next.baseline).toEqual({ dish: 'Porridge', recipe_id: 4, eater_ids: null });
+    expect(normalizePendingSlot(pending())).not.toHaveProperty('eater_ids');
+    expect(normalizePendingSlot(pending()).baseline).not.toHaveProperty('eater_ids');
   });
 });

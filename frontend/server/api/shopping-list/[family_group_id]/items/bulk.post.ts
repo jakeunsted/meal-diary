@@ -22,7 +22,8 @@ export default defineEventHandler(async (event) => {
     const result = await authenticatedFetch(event, `/shopping-list/${familyGroupId}/items/bulk`, {
       method: 'POST',
       body: JSON.stringify({
-        items: body.items
+        items: body.items,
+        ...(body.merge !== undefined ? { merge: body.merge } : {}),
       }),
     });
 

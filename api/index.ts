@@ -152,6 +152,19 @@ app.use(errorHandlerMiddleware);
       });
     }
 
+    try {
+      const { backfillFamilyProfiles } = await import('./services/familyMember.service.ts');
+      const result = await backfillFamilyProfiles();
+      console.log(`Family profiles backfill: ${result.profilesCreated} created`);
+    } catch (error) {
+      console.error('Family profiles backfill failed:', error);
+      emitLog({
+        severity: 'error',
+        body: 'Family profiles backfill failed',
+        attributes: { category: 'startup' },
+      });
+    }
+
     startSlowQuerySchedule();
 
     // Start the server

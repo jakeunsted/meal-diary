@@ -1,17 +1,42 @@
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { normalizeMealDiaryDish } from '@meal-diary/shared';
+import {
+  FEATURE_FLAGS,
+  clashCounts,
+  clashSignature,
+  describeClashes,
+  findClashes,
+  normalizeMealDiaryDish,
+  normalizeMealDiaryEaterIds,
+  resolveEaters,
+  type ClashRow,
+  type ClashTranslate,
+  type EaterClash,
+  type MealDiarySlotValue,
+} from '@meal-diary/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView } from 'react-native';
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  Alert,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  View,
+} from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useIsFocused, useRouter, type Href } from 'expo-router';
 
 import { DayFoodPlanCard, type SetMealPayload } from '@/components/diary/DayFoodPlanCard';
+import { DiaryMoveToModal, type DiaryMoveToDay } from '@/components/diary/DiaryMoveToModal';
 import { DiarySkeleton } from '@/components/diary/DiarySkeleton';
 import { DiarySyncReviewModal } from '@/components/diary/DiarySyncReviewModal';
 import { MealSlotsSettingsModal } from '@/components/diary/MealSlotsSettingsModal';
 import { SetMealModal } from '@/components/diary/SetMealModal';
 import { WeekCalendarPicker } from '@/components/diary/WeekCalendarPicker';
+import { FamilyProfilesPrompt } from '@/components/profile/FamilyProfilesPrompt';
 import { TourTarget } from '@/components/onboarding/TourTarget';
 import { WarningAlert } from '@/components/profile/WarningAlert';
 import { Box } from '@/components/ui/box';
@@ -28,11 +53,15 @@ import {
   retryMealDiarySync,
   skipMealDiaryReview,
 } from '@/lib/diary/mealDiarySync';
-import { useMealDiaryEditor } from '@/lib/diary/useMealDiaryEditor';
+import { useDiarySlotDrag } from '@/lib/diary/useDiarySlotDrag';
+import { useMealDiaryEditor, type DiarySlotRef } from '@/lib/diary/useMealDiaryEditor';
 import { useMealDiaryReview, useMealDiarySyncStatus } from '@/lib/diary/useMealDiarySync';
 import { useMealDiaryWeek } from '@/lib/diary/useMealDiaryWeek';
 import { buildWeekDayMeals, toMealSlot } from '@/lib/diary/weeklyMeals';
+import { useFeatureFlag } from '@/lib/feature-flags/useFeatureFlag';
+import { useFamilyProfiles } from '@/lib/queries/familyProfiles';
 import { useMealSlots } from '@/lib/queries/mealSlots';
+import { useFamilyRecipes } from '@/lib/queries/recipes';
 import { useCurrentUser, useEntitlements } from '@/lib/queries/profile';
 import { mealDiaryKeys } from '@/lib/queries/mealDiary';
 import { useQueryClient } from '@tanstack/react-query';
@@ -54,12 +83,230 @@ export default function DiaryScreen() {
   const diaryEntitlements = useDiaryEntitlements(entitlementsQuery.data);
   const mealSlotsQuery = useMealSlots(familyGroupId);
   const [settingsVisible, setSettingsVisible] = useState(false);
+  const whosInEnabled = useFeatureFlag(FEATURE_FLAGS.whosIn);
+  const allergenTagsEnabled = useFeatureFlag(FEATURE_FLAGS.allergenTags);
+  const profilesNeeded = whosInEnabled || allergenTagsEnabled;
+  const profilesQuery = useFamilyProfiles(profilesNeeded ? familyGroupId : undefined);
+  const recipesQuery = useFamilyRecipes(familyGroupId, { enabled: profilesNeeded });
+  const eaterProfiles = useMemo(
+    () => (whosInEnabled && profilesQuery.data ? profilesQuery.data : []),
+    [profilesQuery.data, whosInEnabled]
+  );
+  const recipePortions = useMemo(
+    () =>
+      Object.fromEntries(
+        (recipesQuery.data ?? []).map((recipe) => [recipe.id, recipe.portions ?? null])
+      ) as Record<number, number | null>,
+    [recipesQuery.data]
+  );
+  const clashProfiles = useMemo(
+    () =>
+      allergenTagsEnabled && profilesQuery.data && !profilesQuery.isError ? profilesQuery.data : [],
+    [allergenTagsEnabled, profilesQuery.data, profilesQuery.isError]
+  );
+  const recipesById = useMemo(
+    () => new Map((recipesQuery.data ?? []).map((recipe) => [recipe.id, recipe])),
+    [recipesQuery.data]
+  );
+  // Unloaded or failed profiles, a custom dish or an unknown recipe → no warning.
+  const entryClash = useCallback(
+    (recipeId: number | null | undefined, slotEaterIds: number[] | null | undefined) => {
+      const recipe = recipeId ? recipesById.get(recipeId) : undefined;
+      if (!clashProfiles.length || !recipe) {
+        return null;
+      }
+      const eaterIds = whosInEnabled ? slotEaterIds ?? null : null;
+      const clashes = findClashes(recipe, resolveEaters(eaterIds, clashProfiles));
+      if (!clashes.length) {
+        return null;
+      }
+      return {
+        recipeId: recipe.id,
+        reviewed: Boolean(recipe.dietary_reviewed_at),
+        clashes,
+        rows: describeClashes(clashes, clashProfiles, t as ClashTranslate),
+      };
+    },
+    [clashProfiles, recipesById, t, whosInEnabled]
+  );
+  const clashEntries = useMemo(() => {
+    const entries: {
+      day: number;
+      slotKey: string;
+      recipeId: number;
+      reviewed: boolean;
+      clashes: EaterClash[];
+      rows: ClashRow[];
+    }[] = [];
+    for (const dayMeal of diary.weeklyMeals) {
+      const slots = dayMeal.slots?.length
+        ? dayMeal.slots.map((slot) => ({
+            key: String(slot.meal_slot_id),
+            recipeId: slot.recipe_id,
+            eaterIds: slot.eater_ids,
+          }))
+        : // Legacy rows have no eaters → whole family.
+          (['breakfast', 'lunch', 'dinner'] as const).map((key) => ({
+            key,
+            recipeId: dayMeal[`${key}_recipe_id`],
+            eaterIds: null,
+          }));
+      for (const slot of slots) {
+        const clash = entryClash(slot.recipeId, slot.eaterIds);
+        if (clash) {
+          entries.push({ day: dayMeal.day_of_week, slotKey: slot.key, ...clash });
+        }
+      }
+    }
+    return entries;
+  }, [diary.weeklyMeals, entryClash]);
+  const clashesByDay = useMemo(() => {
+    const byDay: Record<number, Record<string, ClashRow[]>> = {};
+    for (const entry of clashEntries) {
+      (byDay[entry.day] ??= {})[entry.slotKey] = entry.rows;
+    }
+    return byDay;
+  }, [clashEntries]);
+  const { selectedMeal } = mealEditor;
+  const selectedMealClash = useMemo(() => {
+    if (!mealEditor.isModalVisible) {
+      return null;
+    }
+    const slot =
+      selectedMeal.mealSlotId != null
+        ? diary.weeklyMeals
+            .find((meal) => meal.day_of_week === selectedMeal.dayOfWeek)
+            ?.slots?.find((entry) => entry.meal_slot_id === selectedMeal.mealSlotId)
+        : undefined;
+    return entryClash(selectedMeal.recipeId, slot?.eater_ids ?? null);
+  }, [diary.weeklyMeals, entryClash, mealEditor.isModalVisible, selectedMeal]);
+  const openedRecipeIdRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (mealEditor.isModalVisible) {
+      openedRecipeIdRef.current = selectedMeal.recipeId;
+    }
+    // Only when the picker opens, not on every recipe change.
+  }, [mealEditor.isModalVisible]);
+  const shownClashKeys = useRef(new Set<string>());
+  useEffect(() => {
+    const week = diary.resolvedWeekKey;
+    const report = (
+      key: string,
+      surface: 'entry' | 'picker',
+      clash: { clashes: EaterClash[]; reviewed: boolean }
+    ) => {
+      const fullKey = `${key}|${clashSignature(clash.clashes)}`;
+      if (shownClashKeys.current.has(fullKey)) {
+        return;
+      }
+      shownClashKeys.current.add(fullKey);
+      captureEvent('diary_clash_shown', {
+        ...clashCounts(clash.clashes),
+        surface,
+        recipe_reviewed: clash.reviewed,
+      });
+    };
+    for (const entry of clashEntries) {
+      report(`${week}|${entry.day}|${entry.slotKey}|${entry.recipeId}`, 'entry', entry);
+    }
+    if (selectedMealClash) {
+      const slotKey = selectedMeal.mealSlotId ?? selectedMeal.type;
+      report(
+        `picker|${week}|${selectedMeal.dayOfWeek}|${slotKey}|${selectedMealClash.recipeId}`,
+        'picker',
+        selectedMealClash
+      );
+    }
+  }, [clashEntries, diary.resolvedWeekKey, selectedMeal, selectedMealClash]);
 
   const hasMealData = diary.weeklyMeals.length > 0;
   const showSkeleton = diary.loading && !hasMealData;
   const showWeekLoading = diary.isFetching && hasMealData;
   const weekMeals = buildWeekDayMeals(diary.weeklyMeals, diary.resolvedWeekKey);
   const isWeekReadOnly = diaryEntitlements.isWeekReadOnly(diary.displayWeekStartDate);
+  // ponytail: Expo web has no diary sync review, so eater edits (sync-queue only) stay native.
+  const eatersEditable = !isWeekReadOnly && Platform.OS !== 'web';
+  const diaryDragEnabled = useFeatureFlag(FEATURE_FLAGS.diaryDrag);
+  const movable =
+    diaryDragEnabled && !isWeekReadOnly && Platform.OS !== 'web' && diaryReview == null;
+  const scrollRef = useRef<ScrollView>(null);
+  const rootRef = useRef<View>(null);
+  const [moveToSource, setMoveToSource] = useState<(DiarySlotRef & { dish: string }) | null>(
+    null
+  );
+
+  const handleMoveSlot = async (from: DiarySlotRef, to: DiarySlotRef, method: 'drag' | 'menu') => {
+    if (isWeekReadOnly) {
+      openPaywall('edit_past_weeks');
+      return;
+    }
+    if (!familyGroupId) {
+      return;
+    }
+    const sourceSlot = diary.weeklyMeals
+      .find((meal) => meal.day_of_week === from.dayOfWeek)
+      ?.slots?.find((slot) => slot.meal_slot_id === from.mealSlotId);
+    const targetSlot = diary.weeklyMeals
+      .find((meal) => meal.day_of_week === to.dayOfWeek)
+      ?.slots?.find((slot) => slot.meal_slot_id === to.mealSlotId);
+    let swap: boolean;
+    try {
+      swap = await mealEditor.moveSlot(
+        familyGroupId,
+        diary.resolvedWeekKey,
+        diary.weeklyMeals,
+        from,
+        to,
+        method
+      );
+    } catch (error) {
+      console.warn('[diary] Failed to move entry', error);
+      Alert.alert(t('diaryMove.failed'));
+      return;
+    }
+    const targetDish = normalizeMealDiaryDish(targetSlot?.dish);
+    AccessibilityInfo.announceForAccessibility(
+      swap
+        ? targetDish
+          ? t('diaryMove.swapped', { dish: targetDish })
+          : t('diaryMove.swappedEntry')
+        : t('diaryMove.moved', {
+            day: getDayName(to.dayOfWeek, diary.resolvedWeekKey, i18n.language),
+            slot: targetSlot?.name ?? sourceSlot?.name ?? '',
+          })
+    );
+  };
+
+  const slotDrag = useDiarySlotDrag({
+    scrollRef,
+    rootRef,
+    onDrop: (from, to) => void handleMoveSlot(from, to, 'drag'),
+  });
+
+  const moveToDays: DiaryMoveToDay[] = moveToSource
+    ? weekMeals.map((dayMeal) => ({
+        dayOfWeek: dayMeal.day_of_week,
+        label: getDayName(dayMeal.day_of_week, diary.resolvedWeekKey, i18n.language),
+        slots: [...(dayMeal.slots ?? [])]
+          .filter((slot) => slot.meal_slot_id != null)
+          .sort((a, b) => a.position - b.position)
+          .map((slot) => ({
+            mealSlotId: slot.meal_slot_id,
+            name: slot.name,
+            dish: normalizeMealDiaryDish(slot.dish),
+            recipeId: slot.recipe_id ?? null,
+          })),
+      }))
+    : [];
+
+  const handleMoveToSelect = (to: DiarySlotRef) => {
+    const source = moveToSource;
+    setMoveToSource(null);
+    if (source) {
+      void handleMoveSlot(source, to, 'menu');
+    }
+  };
+
   const canCustomizeMealSlots =
     entitlementsQuery.data?.features.custom_meal_slots ?? false;
 
@@ -113,6 +360,10 @@ export default function DiaryScreen() {
     void userQuery.refetch();
     void entitlementsQuery.refetch();
     void mealSlotsQuery.refetch();
+    if (profilesNeeded) {
+      void profilesQuery.refetch();
+      void recipesQuery.refetch();
+    }
     void diary.refreshWeek();
   };
 
@@ -135,6 +386,9 @@ export default function DiaryScreen() {
   };
 
   const handleSaveMeal = () => {
+    if (selectedMealClash && selectedMealClash.recipeId !== openedRecipeIdRef.current) {
+      captureEvent('diary_clash_overridden', clashCounts(selectedMealClash.clashes));
+    }
     void mealEditor.handleSave(familyGroupId, diary.resolvedWeekKey, diary.weeklyMeals);
   };
 
@@ -146,8 +400,31 @@ export default function DiaryScreen() {
     openPaywall('weeks_ahead');
   };
 
-  const handleRecipePress = (recipeId: number) => {
-    router.push(`/(tabs)/diary/recipe/${recipeId}` as Href);
+  const handleRecipePress = (recipeId: number, serves: number | null) => {
+    router.push(`/(tabs)/diary/recipe/${recipeId}${serves ? `?serves=${serves}` : ''}` as Href);
+  };
+
+  const handleSetEaters = (
+    dayOfWeek: number,
+    mealSlotId: number,
+    eaterIds: number[] | null
+  ) => {
+    if (isWeekReadOnly) {
+      openPaywall('edit_past_weeks');
+      return;
+    }
+    if (!familyGroupId) {
+      return;
+    }
+    void mealEditor.setSlotEaters(
+      familyGroupId,
+      diary.resolvedWeekKey,
+      diary.weeklyMeals,
+      dayOfWeek,
+      mealSlotId,
+      eaterIds,
+      resolveEaters(eaterIds, eaterProfiles).length
+    );
   };
 
   const handleOpenSettings = () => {
@@ -201,25 +478,46 @@ export default function DiaryScreen() {
     }
 
     const meals = diaryReview.serverMeals.length > 0 ? diaryReview.serverMeals : diary.weeklyMeals;
+    const label = (value: MealDiarySlotValue, other: MealDiarySlotValue) => {
+      const dish = normalizeMealDiaryDish(value.dish) ?? t('diarySync.emptyDish');
+      if (
+        !eaterProfiles.length ||
+        value.eater_ids === undefined ||
+        other.eater_ids === undefined
+      ) {
+        return dish;
+      }
+      const ids = normalizeMealDiaryEaterIds(value.eater_ids);
+      if (String(ids) === String(normalizeMealDiaryEaterIds(other.eater_ids))) {
+        return dish;
+      }
+      const eaters =
+        ids === null
+          ? t('whosIn.everyone')
+          : resolveEaters(ids, eaterProfiles)
+              .map((profile) => profile.display_name)
+              .join(', ');
+      return t('whosIn.conflictValue', { dish, eaters });
+    };
     return diaryReview.rows.map((row) => {
       const dayMeal = meals.find((meal) => meal.day_of_week === row.dayOfWeek);
       const slot = dayMeal?.slots?.find((entry) => entry.meal_slot_id === row.mealSlotId);
-      const yours = normalizeMealDiaryDish(row.yours.dish);
-      const theirs = normalizeMealDiaryDish(row.theirs.dish);
       return {
         dayOfWeek: row.dayOfWeek,
         mealSlotId: row.mealSlotId,
         dayLabel: getDayName(row.dayOfWeek, diaryReview.weekStartDate, i18n.language),
         slotName: slot?.name ?? '',
-        yoursLabel: yours ?? t('diarySync.emptyDish'),
-        theirsLabel: theirs ?? t('diarySync.emptyDish'),
+        yoursLabel: label(row.yours, row.theirs),
+        theirsLabel: label(row.theirs, row.yours),
       };
     });
-  }, [diary.weeklyMeals, diaryReview, i18n.language, t]);
+  }, [diary.weeklyMeals, diaryReview, eaterProfiles, i18n.language, t]);
 
   return (
-    <Box className="flex-1 bg-base">
+    <View ref={rootRef} className="flex-1 bg-base" collapsable={false}>
       <ScrollView
+        ref={scrollRef}
+        {...slotDrag.scrollProps}
         contentContainerClassName="pb-8"
         contentContainerStyle={{ paddingTop: insets.top + 24 }}
         refreshControl={
@@ -251,6 +549,8 @@ export default function DiaryScreen() {
             <FontAwesome name="cog" size={16} color="rgba(241, 245, 249, 0.85)" />
           </Pressable>
         </Box>
+
+        <FamilyProfilesPrompt userId={userQuery.data?.id} />
 
         {diary.lastFetchError && !diary.loading ? (
           <Box
@@ -327,6 +627,30 @@ export default function DiaryScreen() {
                     readOnly={isWeekReadOnly}
                     onSetMeal={(payload) => handleSetMeal(payload, dayMeal.day_of_week)}
                     onRecipePress={handleRecipePress}
+                    profiles={eaterProfiles}
+                    recipePortions={recipePortions}
+                    eatersEditable={eatersEditable}
+                    onSetEaters={(mealSlotId, eaterIds) =>
+                      handleSetEaters(dayMeal.day_of_week, mealSlotId, eaterIds)
+                    }
+                    clashes={clashesByDay[dayMeal.day_of_week]}
+                    movable={movable}
+                    dayOfWeek={dayMeal.day_of_week}
+                    dragSourceSlotId={
+                      slotDrag.dragging?.source.dayOfWeek === dayMeal.day_of_week
+                        ? slotDrag.dragging.source.mealSlotId
+                        : null
+                    }
+                    dropTargetSlotId={
+                      slotDrag.target?.dayOfWeek === dayMeal.day_of_week
+                        ? slotDrag.target.mealSlotId
+                        : null
+                    }
+                    registerSlot={slotDrag.registerSlot}
+                    createMoveGesture={slotDrag.createGesture}
+                    onMoveTo={(mealSlotId, dish) =>
+                      setMoveToSource({ dayOfWeek: dayMeal.day_of_week, mealSlotId, dish })
+                    }
                   />
                 ))}
               </TourTarget>
@@ -334,6 +658,27 @@ export default function DiaryScreen() {
           </Box>
         )}
       </ScrollView>
+
+      {slotDrag.dragging ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[{ position: 'absolute', left: 0, top: 0, maxWidth: 240 }, slotDrag.chipStyle]}
+          testID="diary-drag-chip"
+        >
+          <Box className="rounded-full bg-primary px-3 py-1 shadow-lg">
+            <Text className="text-ice text-sm" numberOfLines={1}>
+              {slotDrag.dragging.dish}
+            </Text>
+          </Box>
+        </Animated.View>
+      ) : null}
+
+      <DiaryMoveToModal
+        source={movable ? moveToSource : null}
+        days={moveToDays}
+        onSelect={handleMoveToSelect}
+        onClose={() => setMoveToSource(null)}
+      />
 
       <SetMealModal
         visible={mealEditor.isModalVisible}
@@ -343,6 +688,7 @@ export default function DiaryScreen() {
         openedWithMeal={mealEditor.openedWithMeal}
         isLoading={mealEditor.isSaving}
         error={mealEditor.saveError}
+        clashRows={selectedMealClash?.rows}
         onMealNameChange={mealEditor.updateMealName}
         onRecipeSelect={mealEditor.updateRecipeSelection}
         onSave={handleSaveMeal}
@@ -369,6 +715,6 @@ export default function DiaryScreen() {
         onClose={() => setSettingsVisible(false)}
         onSaved={handleMealSlotsSaved}
       />
-    </Box>
+    </View>
   );
 }

@@ -13,7 +13,7 @@ import {
   RecipeIngredient,
 } from '../db/models/associations.ts';
 import { syncRecipeCategoryAssignments } from './recipeCategories.service.ts';
-import { getRecipeById } from './recipe.service.ts';
+import { getRecipeById, recipeDietaryPatchOrThrow } from './recipe.service.ts';
 
 export class RecipeSyncForbiddenError extends Error {
   constructor() {
@@ -71,6 +71,8 @@ const readServerValue = (
       const item = rowValue(assignment);
       return typeof item.recipe_category_id === 'number' ? item.recipe_category_id : Number(item.recipe_category_id);
     }),
+    allergens: values.allergens as string[] | undefined,
+    diets: values.diets as string[] | undefined,
   });
 };
 
@@ -78,8 +80,20 @@ export const applyRecipeSync = async (
   input: ApplyRecipeSyncInput
 ): Promise<RecipeSyncServiceResult> => {
   const yours = normalizeRecipeSyncValue(input.recipe);
-  const baseline = normalizeRecipeSyncValue(input.baseline);
-  const reference = normalizeRecipeSyncValue(input.reference);
+  // Tags missing from yours (older client) are never written.
+  const dietary = recipeDietaryPatchOrThrow({ allergens: yours.allergens, diets: yours.diets });
+  // A tag key yours doesn't send (flag off, older client) isn't being edited, so a server-side tag
+  // change mustn't turn this edit into a conflict: drop that key from the comparison values too.
+  const withoutUnsentTags = (value: RecipeSyncValue): RecipeSyncValue => {
+    const { allergens, diets, ...rest } = normalizeRecipeSyncValue(value);
+    return {
+      ...rest,
+      ...(yours.allergens !== undefined && allergens !== undefined && { allergens }),
+      ...(yours.diets !== undefined && diets !== undefined && { diets }),
+    };
+  };
+  const baseline = withoutUnsentTags(input.baseline);
+  const reference = withoutUnsentTags(input.reference);
   const transaction = await sequelize.transaction();
 
   try {
@@ -114,7 +128,15 @@ export const applyRecipeSync = async (
     );
 
     if (recipeSyncValuesMatch(yours, server)) {
-      await transaction.rollback();
+      if ('dietary_reviewed_at' in dietary && !recipeRow.dietary_reviewed_at) {
+        await recipe.update(
+          { dietary_reviewed_at: dietary.dietary_reviewed_at } as unknown as Parameters<typeof recipe.update>[0],
+          { transaction }
+        );
+        await transaction.commit();
+      } else {
+        await transaction.rollback();
+      }
       return {
         status: 'already_saved',
         recipe: await getRecipeById(input.recipeId, input.userId),
@@ -137,6 +159,7 @@ export const applyRecipeSync = async (
       description: yours.description,
       instructions: yours.instructions,
       portions: yours.portions,
+      ...dietary,
     } as unknown as Parameters<typeof recipe.update>[0], { transaction });
 
     await RecipeIngredient.destroy({

@@ -4,6 +4,7 @@ import type { FamilyMember, DisplayMember, FamilyGroup } from '~/types/FamilyGro
 import type { ApiResponse } from '~/types/Api';
 import { useApi } from '~/composables/useApi';
 import { useUserStore } from '~/stores/user';
+import type { FamilyProfile } from '@meal-diary/shared';
 
 const CACHE_NAME = 'avatar-cache-v1';
 
@@ -42,7 +43,20 @@ export const useFamilyStore = defineStore('family', {
     error: null as string | null,
     groupLastFetched: null as string | null,
     membersLastFetched: null as string | null,
+    profiles: [] as FamilyProfile[],
+    profilesLoading: false,
+    profilesError: false,
+    /** Family group the current `profiles` were fetched for. */
+    profilesLoadedFor: null as number | null,
   }),
+
+  getters: {
+    /** Profiles for the user's current family are loaded and the last fetch succeeded. */
+    profilesLoaded: (state) =>
+      state.profilesLoadedFor !== null &&
+      state.profilesLoadedFor === useUserStore().user?.family_group_id &&
+      !state.profilesError,
+  },
 
   actions: {
     async fetchMembers() {
@@ -171,6 +185,67 @@ export const useFamilyStore = defineStore('family', {
       }
     },
 
+    async fetchProfiles() {
+      const familyGroupId = useUserStore().user?.family_group_id;
+      if (!familyGroupId) return;
+
+      this.profilesLoading = true;
+      this.profilesError = false;
+      try {
+        const { api } = useApi();
+        const response = await api<{ profiles: FamilyProfile[] }>(
+          `/api/family-groups/${familyGroupId}/members-profiles`,
+          { silent: true }
+        );
+        this.profiles = response.profiles ?? [];
+        this.profilesLoadedFor = familyGroupId;
+      } catch (err) {
+        console.error('Error fetching family profiles:', err);
+        this.profilesError = true;
+      } finally {
+        this.profilesLoading = false;
+      }
+    },
+
+    /** Errors are thrown silently so the editor can map them inline. */
+    async createProfile(body: Record<string, unknown>) {
+      const familyGroupId = useUserStore().user?.family_group_id;
+      if (!familyGroupId) return;
+
+      const { api } = useApi();
+      const response = await api<{ profile: FamilyProfile }>(
+        `/api/family-groups/${familyGroupId}/members-profiles`,
+        { method: 'POST', body, silent: true }
+      );
+      this.profiles = [...this.profiles, response.profile];
+      return response.profile;
+    },
+
+    async updateProfile(profileId: number, body: Record<string, unknown>) {
+      const familyGroupId = useUserStore().user?.family_group_id;
+      if (!familyGroupId) return;
+
+      const { api } = useApi();
+      const response = await api<{ profile: FamilyProfile }>(
+        `/api/family-groups/${familyGroupId}/members-profiles/${profileId}`,
+        { method: 'PATCH', body, silent: true }
+      );
+      this.profiles = this.profiles.map((profile) => (profile.id === profileId ? response.profile : profile));
+      return response.profile;
+    },
+
+    async deleteProfile(profileId: number) {
+      const familyGroupId = useUserStore().user?.family_group_id;
+      if (!familyGroupId) return;
+
+      const { api } = useApi();
+      await api(
+        `/api/family-groups/${familyGroupId}/members-profiles/${profileId}`,
+        { method: 'DELETE', silent: true }
+      );
+      this.profiles = this.profiles.filter((profile) => profile.id !== profileId);
+    },
+
     clearCache() {
       browserStorage.remove('family_members');
       browserStorage.remove('family_members_last_fetched');
@@ -179,6 +254,8 @@ export const useFamilyStore = defineStore('family', {
       this.members = [];
       this.membersLastFetched = null;
       this.groupLastFetched = null;
+      this.profiles = [];
+      this.profilesLoadedFor = null;
     }
   }
 }); 

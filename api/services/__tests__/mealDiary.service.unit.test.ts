@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MealDiary, DailyMeal } from '../../db/models/associations.ts';
-import { getWeeklyMeals, updateDailyMeal } from '../mealDiary.service.ts';
+import { getWeeklyMeals, updateDailyMeal, updateDailyMealWithSlots } from '../mealDiary.service.ts';
+import { applySlotDishUpdates, buildDaySlotsForWeek } from '../mealSlots.service.ts';
 
 vi.mock('../mealSlots.service.ts', () => ({
   ensureDefaultMealSlots: vi.fn().mockResolvedValue([
@@ -35,6 +36,7 @@ vi.mock('../mealSlots.service.ts', () => ({
   buildDaySlotsForWeek: vi.fn().mockResolvedValue(new Map()),
   syncLegacyColumnsToEntries: vi.fn().mockResolvedValue(undefined),
   assertRecipesBelongToFamily: vi.fn().mockResolvedValue(undefined),
+  applySlotDishUpdates: vi.fn().mockResolvedValue(undefined),
   RECIPE_NOT_IN_FAMILY_MESSAGE: 'Recipe does not belong to this family group',
 }));
 
@@ -281,6 +283,37 @@ describe('MealDiary Service', () => {
         })
       ).rejects.toThrow(RECIPE_NOT_IN_FAMILY_MESSAGE);
       expect(findOrCreate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updateDailyMealWithSlots', () => {
+    it('drops eater_ids from legacy slot_updates and returns slot eater_ids', async () => {
+      vi.spyOn(MealDiary, 'findOne').mockResolvedValue(fakeDiary(1));
+      const dailyMeal = Object.assign(fakeDailyMeal({ id: 40, day_of_week: 3 }), {
+        reload: vi.fn().mockResolvedValue(undefined),
+      });
+      vi.spyOn(DailyMeal, 'findOrCreate').mockResolvedValue([dailyMeal, false]);
+      const slot = {
+        id: 5,
+        meal_slot_id: 9,
+        name: 'Dinner',
+        position: 3,
+        dish: 'Lasagne',
+        recipe_id: null,
+        eater_ids: [12, 15],
+        legacy_key: 'dinner' as const,
+      };
+      vi.mocked(buildDaySlotsForWeek).mockResolvedValueOnce(new Map([[3, [slot]]]));
+
+      const { response } = await updateDailyMealWithSlots(1, new Date('2024-01-01'), 3, {}, [
+        { meal_slot_id: 9, dish: 'Lasagne', eater_ids: [12] } as never,
+      ]);
+
+      expect(applySlotDishUpdates).toHaveBeenCalledWith(1, 40, [
+        { meal_slot_id: 9, dish: 'Lasagne', recipe_id: undefined },
+      ]);
+      expect(vi.mocked(applySlotDishUpdates).mock.calls[0][2][0]).not.toHaveProperty('eater_ids');
+      expect(response.slots[0].eater_ids).toEqual([12, 15]);
     });
   });
 });

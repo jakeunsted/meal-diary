@@ -8,6 +8,7 @@ export const SHOPPING_LIST_WEBHOOK_EVENTS = new Set([
   'check-item',
   'uncheck-item',
   'move-item',
+  'rename-item',
 ]);
 
 /**
