@@ -16,6 +16,7 @@ api/dist
 .build
 apps/mobile/.expo
 apps/mobile/dist
+apps/marketing/dist
 apps/mobile/android
 apps/mobile/ios
 

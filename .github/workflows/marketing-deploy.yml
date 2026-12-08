@@ -1,0 +1,43 @@
+name: Deploy marketing
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/marketing/**
+      - package-lock.json
+      - scripts/*marketing*
+      - .github/workflows/marketing-deploy.yml
+  workflow_dispatch:
+
+concurrency:
+  group: marketing-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.13.1
+          cache: npm
+
+      - run: sh scripts/docker-install-marketing.sh
+
+      # Public values: baked into the static HTML/JS at build time.
+      - run: npm run generate --workspace=meal-diary-marketing
+        env:
+          SITE_URL: ${{ vars.MARKETING_SITE_URL || 'https://mealdiary.co.uk' }}
+          APP_URL: ${{ vars.MARKETING_APP_URL || 'https://app.mealdiary.co.uk' }}
+          GA_MEASUREMENT_ID: ${{ vars.GA_MEASUREMENT_ID }}
+          POSTHOG_PUBLIC_KEY: ${{ vars.POSTHOG_PUBLIC_KEY }}
+          POSTHOG_HOST: ${{ vars.POSTHOG_HOST || 'https://prxhg.mealdiary.co.uk' }}
+
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy apps/marketing/dist --project-name=meal-diary-marketing --branch=main --commit-dirty=true

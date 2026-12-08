@@ -49,6 +49,7 @@ Docker requires these workarounds in the Cloud Agent environment:
 - **TypeScript check (API)**: `npm run build --workspace=meal-diary-api`
 - **Frontend build**: `npm run build --workspace=nuxt-app`
 - **Marketing build**: `npm run build --workspace=meal-diary-marketing`
+- **Marketing deploy**: static `npm run generate --workspace=meal-diary-marketing` → `apps/marketing/dist`, pushed to Cloudflare Pages by `.github/workflows/marketing-deploy.yml` on `main`. No server runtime: `server/` middleware and `nitro.routeRules` only apply at generate time (headers become `dist/_headers`).
 - **Mobile typecheck**: `npm run build --workspace=meal-diary-mobile`
 
 ### Gotchas
