@@ -70,6 +70,9 @@ export default defineNuxtConfig({
     ],
   },
   nitro: {
+    // about.html not about/index.html: Cloudflare Pages 308s folder indexes to a trailing
+    // slash, which would contradict our slashless canonicals and sitemap.
+    prerender: { autoSubfolderIndex: false },
     externals: {
       inline: ['tailwind-variants'],
     },

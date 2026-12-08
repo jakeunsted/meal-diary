@@ -87,4 +87,9 @@ The postgres database is currently deployed on Railway.
 Deployed on Railway
 
 ### Marketing
-Deploy `apps/marketing` (Dockerfile) to Railway (or similar) and point `mealdiary.co.uk` at that service. Keep `app.mealdiary.co.uk` on the product Nuxt app.
+Static site on Cloudflare Pages (project `meal-diary-marketing`). `.github/workflows/marketing-deploy.yml` runs `npm run generate --workspace=meal-diary-marketing` and uploads `apps/marketing/dist` on every push to `main` that touches the marketing app (or by hand via *Run workflow*).
+
+- Secrets: `CLOUDFLARE_API_TOKEN` (Account → Cloudflare Pages → Edit), `CLOUDFLARE_ACCOUNT_ID`
+- Variables (public, baked in at build): `MARKETING_SITE_URL`, `MARKETING_APP_URL`, `GA_MEASUREMENT_ID`, `POSTHOG_PUBLIC_KEY`, `POSTHOG_HOST`
+
+Env changes need a redeploy: there is no runtime server. Keep `app.mealdiary.co.uk` on the product Nuxt app.
