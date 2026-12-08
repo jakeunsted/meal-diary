@@ -37,8 +37,9 @@ export interface ShoppingListMergePlan<T extends { name: string }> {
 export const SHOPPING_ITEM_NAME_MAX_LENGTH = 300;
 
 const TERM_PATTERN = /^(\d+(?:\.\d+)?)\s*([\p{L}.]+)?$/u;
-const LEADING_PATTERN = /^(\d+(?:\.\d+)?)\s*(g|kg|ml|l|tsp|tbsp|oz|lb)?\s+(.+)$/i;
-const TRAILING_PATTERN = /^(.+)\s+(\d+(?:\.\d+)?)\s*(\p{L}+)?$/u;
+// parseQuantity collapses whitespace to single spaces first, so ' ?' and ' ' match what \s* and \s+ did without CodeQL's polynomial backtracking.
+const LEADING_PATTERN = /^(\d+(?:\.\d+)?) ?(g|kg|ml|l|tsp|tbsp|oz|lb)? (.+)$/i;
+const TRAILING_PATTERN = /^(.+) (\d+(?:\.\d+)?) ?(\p{L}+)?$/u;
 
 function toTerm(amount: string, unit: string | undefined): QuantityTerm {
   return { amount: Number(amount), unit: unit ? unit.trim().toLowerCase() : null };
