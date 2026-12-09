@@ -311,7 +311,7 @@ export function MealSlotsSettingsModal({
 
       return (
         <View style={styles.slotRow} testID={`meal-slot-row-${index}`}>
-          <GestureDetector gesture={dragHandleProps.gesture}>
+          <GestureDetector gesture={dragHandleProps.gesture as never}>
             <View
               accessibilityRole="button"
               accessibilityLabel={t('diarySettings.reorder')}

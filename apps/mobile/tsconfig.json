@@ -4,6 +4,10 @@
     "strict": true,
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
+    // SDK 58 / RN 0.87+ Strict TypeScript API opt-out while refs and gesture
+    // typings are migrated. Remove after migrating to ViewInstance /
+    // ScrollViewInstance / TextInputInstance (removed after RN 0.89).
+    "customConditions": ["react-native", "react-native-legacy-deep-imports"],
     "paths": {
       "@/*": [
         "./*"
