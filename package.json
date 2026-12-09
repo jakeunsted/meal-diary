@@ -30,7 +30,8 @@
     "tmp": "0.2.7",
     "turbo": "^2.11.14",
     "uuid": "11.1.1",
-    "tar": "8.1.5"
+    "tar": "8.1.5",
+    "glob": "15.0.3"
   },
   "overrides": {
     "tmp": "0.2.7",
@@ -39,12 +40,12 @@
     "uuid": "11.1.1",
     "esbuild": "0.28.2",
     "minimatch": "11.0.10",
-    "glob": "15.0.0",
+    "glob": "15.0.3",
     "tar": "8.1.5",
+    "@vue/devtools-api": "8.2.1",
     "babel-plugin-module-resolver": {
-      "glob": "9.3.5"
-    },
-    "@vue/devtools-api": "8.2.1"
+      "glob": "15.0.3"
+    }
   },
   "engines": {
     "node": ">=26.13.1"
