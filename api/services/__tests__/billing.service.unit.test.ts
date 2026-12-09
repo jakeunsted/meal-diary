@@ -249,11 +249,11 @@ describe('billing.service', () => {
       customer: 'cus_123',
       metadata: { family_group_id: '1' },
       trial_end: 1_700_000_000,
-      current_period_end: 1_700_604_800,
       cancel_at_period_end: false,
       items: {
         data: [
           {
+            current_period_end: 1_700_604_800,
             price: {
               recurring: { interval: 'month' },
             },
