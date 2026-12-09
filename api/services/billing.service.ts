@@ -438,8 +438,69 @@ export const createPortalSession = async (
 const toDate = (timestamp?: number | null): Date | null =>
   timestamp ? new Date(timestamp * 1000) : null;
 
+/**
+ * Stripe API 2025-03-31.basil+ moved period fields onto SubscriptionItem.
+ * Keep a legacy Subscription fallback so webhook payloads on older endpoint
+ * versions still sync correctly until the Dashboard endpoint is upgraded.
+ */
+const getSubscriptionPeriodEnd = (stripeSubscription: Stripe.Subscription): number | null => {
+  const itemEnds = (stripeSubscription.items?.data ?? [])
+    .map((item) => (item as Stripe.SubscriptionItem & { current_period_end?: number }).current_period_end)
+    .filter((value): value is number => typeof value === 'number');
+
+  if (itemEnds.length > 0) {
+    return Math.max(...itemEnds);
+  }
+
+  const legacyPeriodEnd = (stripeSubscription as Stripe.Subscription & {
+    current_period_end?: number;
+  }).current_period_end;
+
+  return typeof legacyPeriodEnd === 'number' ? legacyPeriodEnd : null;
+};
+
+/**
+ * Stripe API 2025-03-31.basil+ moved Invoice.subscription under parent.
+ * Prefer the new shape, fall back for older webhook endpoint versions.
+ */
+const getInvoiceSubscriptionId = (invoice: Stripe.Invoice): string | null => {
+  const parent = (
+    invoice as Stripe.Invoice & {
+      parent?: {
+        type?: string;
+        subscription_details?: { subscription?: string | { id?: string } | null };
+      };
+      subscription?: string | { id?: string } | null;
+    }
+  ).parent;
+
+  if (parent?.type === 'subscription_details') {
+    const subscriptionRef = parent.subscription_details?.subscription;
+    if (typeof subscriptionRef === 'string') {
+      return subscriptionRef;
+    }
+    if (subscriptionRef && typeof subscriptionRef.id === 'string') {
+      return subscriptionRef.id;
+    }
+  }
+
+  const legacySubscription = (
+    invoice as Stripe.Invoice & {
+      subscription?: string | { id?: string } | null;
+    }
+  ).subscription;
+
+  if (typeof legacySubscription === 'string') {
+    return legacySubscription;
+  }
+
+  return legacySubscription?.id ?? null;
+};
+
 const getInterval = (stripeSubscription: Stripe.Subscription): BillingInterval | null => {
-  const interval = stripeSubscription.items.data[0]?.price.recurring?.interval;
+  const interval = String(
+    stripeSubscription.items.data[0]?.price.recurring?.interval ?? ''
+  );
   return interval === 'month' || interval === 'year' ? interval : null;
 };
 
@@ -482,7 +543,7 @@ export const syncSubscriptionFromStripe = async (
           : 'expired',
     billing_interval: getInterval(stripeSubscription),
     trial_ends_at: toDate(stripeSubscription.trial_end),
-    current_period_end: toDate(stripeSubscription.current_period_end),
+    current_period_end: toDate(getSubscriptionPeriodEnd(stripeSubscription)),
     cancel_at_period_end: stripeSubscription.cancel_at_period_end,
     stripe_customer_id: typeof stripeSubscription.customer === 'string'
       ? stripeSubscription.customer
@@ -555,9 +616,7 @@ export const confirmCheckoutSession = async (
 };
 
 const handleInvoicePaymentFailed = async (invoice: Stripe.Invoice) => {
-  const stripeSubscriptionId = typeof invoice.subscription === 'string'
-    ? invoice.subscription
-    : invoice.subscription?.id;
+  const stripeSubscriptionId = getInvoiceSubscriptionId(invoice);
 
   if (!stripeSubscriptionId) {
     return null;

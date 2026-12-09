@@ -164,7 +164,7 @@ export function ShoppingListItemRow({
       testID={`shopping-item-row-${item.id}`}
     >
       {dragHandleProps ? (
-        <GestureDetector gesture={dragHandleProps.gesture}>
+        <GestureDetector gesture={dragHandleProps.gesture as never}>
           <View
             accessibilityRole="button"
             accessibilityLabel={t('shoppingList.reorderItem')}

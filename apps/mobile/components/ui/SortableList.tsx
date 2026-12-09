@@ -21,7 +21,9 @@ const LONG_PRESS_MS = 160;
 export type SortableActivation = 'immediate' | 'longPress';
 
 export interface SortableDragHandleProps {
-  gesture: ComponentProps<typeof GestureDetector>['gesture'];
+  // RNGH 3 GestureDetector props are a union that rejects Simultaneous/composed
+  // gestures under strict checking; keep this loose for drag-handle wiring.
+  gesture: ComponentProps<typeof GestureDetector>['gesture'] | object;
   isActive: boolean;
 }
 

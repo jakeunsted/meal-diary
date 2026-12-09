@@ -77,7 +77,7 @@ function MoveHandle({
     [createGesture, dayOfWeek, dish, mealSlotId]
   );
   return (
-    <GestureDetector gesture={gesture}>
+    <GestureDetector gesture={gesture as never}>
       {/* onLongPress keeps a hold (the drag) from also firing onPress on release. */}
       <Pressable
         className="h-11 w-11 items-center justify-center"

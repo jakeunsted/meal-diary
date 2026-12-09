@@ -1,4 +1,5 @@
-import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
+import type { ComponentProps } from 'react';
+import { Tabs } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import { useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,7 +9,9 @@ import { TabBarIcon } from '@/components/navigation/TabBarIcon';
 import { getTabConfig, tabConfig } from '@/components/navigation/tabConfig';
 import { colors } from '@/constants/theme';
 
-export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
+
+export function TabBar({ state, descriptors, emitter, navigateToTab }: TabBarProps) {
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const isKeyboardVisible = useKeyboardState((keyboard) => keyboard.isVisible);
@@ -45,14 +48,14 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
             ) : null);
 
           const handlePress = () => {
-            const event = navigation.emit({
+            const event = emitter.emit({
               type: 'tabPress',
               target: route.key,
               canPreventDefault: true,
             });
 
             if (!isFocused && !event.defaultPrevented) {
-              navigation.navigate(route.name, route.params);
+              navigateToTab(route.key);
             }
           };
 
