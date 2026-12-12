@@ -9,6 +9,7 @@ import {
   Recipe,
   RecipeCategory,
   FamilyMember,
+  AiUsage,
 } from '../../db/models/associations.ts';
 import { exportUserData } from '../dataExport.service.ts';
 
@@ -28,6 +29,7 @@ const userRow = (overrides: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  vi.spyOn(AiUsage, 'findAll').mockResolvedValue([] as never);
 });
 
 describe('exportUserData', () => {
@@ -93,7 +95,7 @@ describe('exportUserData', () => {
     const result = await exportUserData(1);
 
     expect(Object.keys(result).sort()).toEqual(
-      ['exportedAt', 'familyGroup', 'familyProfiles', 'mealDiaries', 'recipeCategories', 'recipes', 'shoppingLists', 'user'].sort()
+      ['aiUsage', 'exportedAt', 'familyGroup', 'familyProfiles', 'mealDiaries', 'recipeCategories', 'recipes', 'shoppingLists', 'user'].sort()
     );
     expect(result.exportedAt).toEqual(expect.any(String));
     expect(result.user).not.toHaveProperty('password_hash');

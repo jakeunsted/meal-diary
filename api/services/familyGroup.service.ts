@@ -14,6 +14,7 @@ import {
   RecipeIngredient,
   Subscription,
   FamilyMember,
+  AiUsage,
 } from '../db/models/associations.ts';
 import { deleteUserProfiles } from './familyMember.service.ts';
 
@@ -80,6 +81,7 @@ export const deleteFamilyGroupData = async (
   await Recipe.destroy({ where: { family_group_id: familyGroupId }, transaction });
 
   await Subscription.destroy({ where: { family_group_id: familyGroupId }, transaction });
+  await AiUsage.destroy({ where: { family_group_id: familyGroupId }, transaction });
 
   // Family profiles (incl. allergies and diets) go with the group.
   await FamilyMember.destroy({ where: { family_group_id: familyGroupId }, transaction });

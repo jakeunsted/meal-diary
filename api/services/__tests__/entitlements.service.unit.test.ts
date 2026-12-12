@@ -10,12 +10,13 @@ import {
   isWeekAheadAllowed,
   resolveEntitlements,
 } from '../entitlements.service.ts';
-import { FamilyGroup, MealSlot, Recipe, Subscription, User } from '../../db/models/associations.ts';
+import { AiUsage, FamilyGroup, MealSlot, Recipe, Subscription, User } from '../../db/models/associations.ts';
 
 describe('entitlements.service', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.spyOn(billingService, 'isTrialEligible').mockResolvedValue(true);
+    vi.spyOn(AiUsage, 'findAll').mockResolvedValue([] as never);
   });
 
   describe('getCurrentIsoWeekMonday', () => {
@@ -399,6 +400,7 @@ describe('entitlements.service', () => {
       subscription: Record<string, unknown>,
       slots = customMealSlots
     ) => {
+      vi.spyOn(AiUsage, 'findAll').mockResolvedValue([] as never);
       vi.spyOn(Subscription, 'findOrCreate').mockResolvedValue([
         { dataValues: subscription, reload: vi.fn() },
         false,

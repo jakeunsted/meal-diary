@@ -1,3 +1,5 @@
+import type { AiFeature } from './ai.ts';
+
 export type EntitlementFeature =
   | 'family_members'
   | 'weeks_ahead'
@@ -5,7 +7,8 @@ export type EntitlementFeature =
   | 'recipes'
   | 'recipe_to_shopping_list'
   | 'custom_meal_slots'
-  | 'custom_recipe_categories';
+  | 'custom_recipe_categories'
+  | AiFeature;
 
 export type SubscriptionPlan = 'free' | 'premium';
 

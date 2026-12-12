@@ -86,7 +86,7 @@ const createRateLimiter = (options: Partial<Options>, limiterType: string): Rate
   const environment = process.env.NODE_ENV;
   const shared = {
     ...options,
-    keyGenerator: (req: Request) => rateLimitClientKey(req),
+    keyGenerator: options.keyGenerator ?? ((req: Request) => rateLimitClientKey(req)),
   };
   if (environment === 'development') {
     // No rate limits in development environment
@@ -150,6 +150,19 @@ export const validateTokenLimiter = createRateLimiter({
   legacyHeaders: false,
 }, 'validate');
 
+// Rate limit for AI draft routes, per signed-in user (mount after authenticateToken)
+export const aiDraftLimiter = createRateLimiter({
+  windowMs: 60 * 1000, // 1 minute
+  limit: 10,
+  message: { message: 'Too many requests, please try again in a minute' },
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req: Request) => {
+    const userId = (req.user as { dataValues?: { id?: number } } | undefined)?.dataValues?.id;
+    return userId ? `user:${userId}` : rateLimitClientKey(req);
+  },
+}, 'ai_draft');
+
 // Rate limit for general API endpoints
 export const apiLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000, // 15 minutes
@@ -157,4 +170,4 @@ export const apiLimiter = createRateLimiter({
   message: { message: 'Too many requests, please try again later' },
   standardHeaders: true,
   legacyHeaders: false,
-}, 'api'); 
+}, 'api');

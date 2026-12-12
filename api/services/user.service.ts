@@ -9,6 +9,7 @@ import RefreshToken from '../db/models/RefreshToken.model.ts';
 import { deleteFamilyGroupData } from './familyGroup.service.ts';
 import { deleteUserProfiles, ensureAccountProfile } from './familyMember.service.ts';
 import FamilyMember from '../db/models/FamilyMember.model.ts';
+import AiUsage from '../db/models/AiUsage.model.ts';
 import { deletePersonData } from '../utils/posthog.ts';
 import { assertCanAddFamilyMember } from './entitlements.service.ts';
 import { normalizeEmail } from '../utils/normalizeEmail.ts';
@@ -317,6 +318,9 @@ export const deleteUserAccount = async (
       { where: { dietary_consent_by: userId }, transaction }
     );
 
+    // Usage records in surviving groups still count towards that family's quota, so unlink rather than delete.
+    await AiUsage.update({ user_id: null }, { where: { user_id: userId }, transaction });
+
     await RefreshToken.destroy({ where: { user_id: userId }, transaction });
     await user.destroy({ transaction });
   });
@@ -327,3 +331,16 @@ export const deleteUserAccount = async (
   });
 };
 
+/**
+ * Allow or stop smart features (AI) for one user. Allowing records the time; stopping clears it,
+ * and draft routes then return 403 ai_consent_required.
+ */
+export const setAiConsent = async (userId: number, allowed: boolean): Promise<Date | null> => {
+  const user = await User.findByPk(userId);
+  if (!user) {
+    throw new Error('User not found');
+  }
+  const aiConsentAt = allowed ? new Date() : null;
+  await user.update({ ai_consent_at: aiConsentAt });
+  return aiConsentAt;
+};

@@ -4,6 +4,9 @@ export type {
   SubscriptionStatus,
 } from './entitlements.ts';
 
+export { AI_FEATURES, isAiFeature } from './ai.ts';
+export type { AiErrorCode, AiFeature } from './ai.ts';
+
 export { FEATURE_FLAGS } from './featureFlags.ts';
 export type { FeatureFlagKey } from './featureFlags.ts';
 

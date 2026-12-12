@@ -1,4 +1,5 @@
-import type { EntitlementFeature, SubscriptionPlan, SubscriptionStatus } from '@meal-diary/shared';
+import { AI_FEATURES } from '@meal-diary/shared';
+import type { AiFeature, EntitlementFeature, SubscriptionPlan, SubscriptionStatus } from '@meal-diary/shared';
 import type { Transaction } from 'sequelize';
 import { PAYMENT_FAILED_BANNER_DAYS, PLANS } from '../constants/subscriptionPlans.ts';
 import type { PlanLimits } from '../constants/subscriptionPlans.ts';
@@ -16,6 +17,7 @@ import {
   isPendingMealNamesReset,
   isPremiumSubscriptionState,
 } from './mealSlots.service.ts';
+import { countMonthlyUsage } from './ai/usage.service.ts';
 
 export interface ResolvedEntitlements {
   plan: SubscriptionPlan;
@@ -26,6 +28,8 @@ export interface ResolvedEntitlements {
   usage: {
     familyMemberCount: number;
     recipeCount: number;
+    /** Successful AI requests left this calendar month (UTC), per feature. */
+    aiRemaining: Record<AiFeature, number>;
   };
   trial?: {
     endsAt: string;
@@ -117,9 +121,17 @@ const resolveLimits = (subscription: SubscriptionAttributes): PlanLimits => {
   return PLANS.free;
 };
 
+export const aiRemaining = (
+  limits: PlanLimits,
+  used: Record<AiFeature, number>
+): Record<AiFeature, number> =>
+  Object.fromEntries(
+    AI_FEATURES.map((feature) => [feature, Math.max(0, limits.aiMonthlyQuota[feature] - used[feature])])
+  ) as Record<AiFeature, number>;
+
 const resolveFeatures = (
   limits: PlanLimits,
-  usage: { familyMemberCount: number; recipeCount: number }
+  usage: { familyMemberCount: number; recipeCount: number; aiRemaining: Record<AiFeature, number> }
 ): Record<EntitlementFeature, boolean> => ({
   family_members:
     !Number.isFinite(limits.maxFamilyMembers) ||
@@ -132,6 +144,9 @@ const resolveFeatures = (
   recipe_to_shopping_list: limits.canAddRecipeToShoppingList,
   custom_meal_slots: limits.canCustomizeMealSlots,
   custom_recipe_categories: limits.canUseCustomRecipeCategories,
+  fill_my_week: usage.aiRemaining.fill_my_week > 0,
+  social_recipe_import: usage.aiRemaining.social_recipe_import > 0,
+  photo_recipe_import: usage.aiRemaining.photo_recipe_import > 0,
 });
 
 const getOwnerDisplayName = async (familyGroupId: number): Promise<string | null> => {
@@ -243,6 +258,8 @@ export const resolveEntitlements = async (
         Recipe.count({ where: usageWhere }),
       ]);
 
+  const remaining = aiRemaining(limits, await countMonthlyUsage(familyGroupId));
+
   const trialAvailable = isOwner && familyGroup
     ? await isTrialEligible(
         familyGroup.dataValues.created_by,
@@ -254,11 +271,12 @@ export const resolveEntitlements = async (
     plan: effectivePlan,
     status: subscription.status,
     isComplimentary: subscription.is_complimentary,
-    features: resolveFeatures(limits, { familyMemberCount, recipeCount }),
+    features: resolveFeatures(limits, { familyMemberCount, recipeCount, aiRemaining: remaining }),
     limits,
     usage: {
       familyMemberCount,
       recipeCount,
+      aiRemaining: remaining,
     },
     prompts: resolvePrompts(
       subscription,
