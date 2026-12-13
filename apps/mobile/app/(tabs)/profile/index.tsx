@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TourTarget } from '@/components/onboarding/TourTarget';
 import { AccountCard } from '@/components/profile/AccountCard';
+import { SmartFeaturesCard } from '@/components/profile/SmartFeaturesCard';
 import { FamilyDetailsCard } from '@/components/profile/FamilyDetailsCard';
 import { FamilyMembersCard } from '@/components/profile/FamilyMembersCard';
 import { FamilyProfilesCard } from '@/components/profile/FamilyProfilesCard';
@@ -197,6 +198,8 @@ export default function ProfileScreen() {
           members={membersQuery.data ?? []}
           currentUserId={userQuery.data?.id}
         />
+
+        <SmartFeaturesCard />
 
         <SubscriptionCard entitlements={entitlements} />
 

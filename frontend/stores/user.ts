@@ -124,6 +124,21 @@ export const useUserStore = defineStore('user', {
       }
     },
 
+    async setAiConsent(allowed: boolean) {
+      const { api } = useApi();
+      const { ai_consent_at } = await api<{ ai_consent_at: string | null }>('/api/user/me/ai-consent', {
+        method: 'PUT',
+        body: { allowed },
+      });
+      if (this.user) {
+        this.user = { ...this.user, ai_consent_at };
+        if (import.meta.client) {
+          browserStorage.set('userData', JSON.stringify({ user: this.user, lastFetchTime: this.lastFetchTime }));
+        }
+      }
+      return ai_consent_at;
+    },
+
     async updateUserAvatar(avatarUrl: string) {
       return this.updateUser({ avatar_url: avatarUrl });
     },

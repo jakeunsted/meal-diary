@@ -35,6 +35,8 @@
       <AccountSettings />
     </div>
 
+    <SmartFeaturesSettings class="mt-8" />
+
     <SubscriptionCard class="mt-8" />
 
     <LegalLinks class="mt-8" />
@@ -82,6 +84,7 @@ import AccountSettings from '~/components/profile/AccountSettings.vue';
 import FamilySettings from '~/components/profile/FamilySettings.vue';
 import LegalLinks from '~/components/LegalLinks.vue';
 import SubscriptionCard from '~/components/subscription/SubscriptionCard.vue';
+import SmartFeaturesSettings from '~/components/profile/SmartFeaturesSettings.vue';
 import { copyToClipboard } from '~/utils/copyToClipboard';
 
 const userStore = useUserStore();
