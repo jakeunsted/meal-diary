@@ -35,6 +35,8 @@ import { DiarySkeleton } from '@/components/diary/DiarySkeleton';
 import { DiarySyncReviewModal } from '@/components/diary/DiarySyncReviewModal';
 import { MealSlotsSettingsModal } from '@/components/diary/MealSlotsSettingsModal';
 import { SetMealModal } from '@/components/diary/SetMealModal';
+import { FillWeekModal } from '@/components/diary/FillWeekModal';
+import { ensureConsent } from '@/lib/ai/smartFeatures';
 import { WeekCalendarPicker } from '@/components/diary/WeekCalendarPicker';
 import { FamilyProfilesPrompt } from '@/components/profile/FamilyProfilesPrompt';
 import { TourTarget } from '@/components/onboarding/TourTarget';
@@ -83,6 +85,8 @@ export default function DiaryScreen() {
   const diaryEntitlements = useDiaryEntitlements(entitlementsQuery.data);
   const mealSlotsQuery = useMealSlots(familyGroupId);
   const [settingsVisible, setSettingsVisible] = useState(false);
+  const [fillWeekVisible, setFillWeekVisible] = useState(false);
+  const aiEnabled = useFeatureFlag(FEATURE_FLAGS.aiEnabled);
   const whosInEnabled = useFeatureFlag(FEATURE_FLAGS.whosIn);
   const allergenTagsEnabled = useFeatureFlag(FEATURE_FLAGS.allergenTags);
   const profilesNeeded = whosInEnabled || allergenTagsEnabled;
@@ -614,6 +618,23 @@ export default function DiaryScreen() {
                   onGoToThisWeek={diary.goToCurrentWeek}
                   onWeekBlocked={handleWeekBlocked}
                 />
+                {aiEnabled &&
+                hasMealData &&
+                !isWeekReadOnly &&
+                familyGroupId &&
+                !isDayInPast(diary.resolvedWeekKey, 7) ? (
+                  <Box className="mx-4 mb-3 flex-row justify-end">
+                    <Button
+                      size="sm"
+                      onPress={() => {
+                        void ensureConsent('fill_my_week').then((ok) => ok && setFillWeekVisible(true));
+                      }}
+                      testID="fill-week-button"
+                    >
+                      <ButtonText>{t('fillWeek.button')}</ButtonText>
+                    </Button>
+                  </Box>
+                ) : null}
                 {weekMeals.map((dayMeal) => (
                   <DayFoodPlanCard
                     key={`${diary.resolvedWeekKey}-${dayMeal.day_of_week}`}
@@ -706,6 +727,17 @@ export default function DiaryScreen() {
         onKeepAllTheirs={handleReviewDismiss}
         onDismiss={handleReviewDismiss}
       />
+
+      {familyGroupId ? (
+        <FillWeekModal
+          visible={fillWeekVisible}
+          familyGroupId={familyGroupId}
+          weekKey={diary.resolvedWeekKey}
+          weeklyMeals={diary.weeklyMeals}
+          plan={entitlementsQuery.data?.plan ?? 'free'}
+          onClose={() => setFillWeekVisible(false)}
+        />
+      ) : null}
 
       <MealSlotsSettingsModal
         visible={settingsVisible}

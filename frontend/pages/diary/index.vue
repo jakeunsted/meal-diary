@@ -106,6 +106,18 @@
         @go-to-this-week="handleGoToThisWeek"
         @weekBlocked="handleWeekBlocked"
       />
+      <div v-if="showFillWeek" class="mx-4 mb-3 flex justify-end">
+        <button
+          ref="fillWeekButton"
+          type="button"
+          class="btn btn-primary btn-sm"
+          data-testid="fill-week-button"
+          @click="handleOpenFillWeek"
+        >
+          <fa :icon="['fas', 'wand-magic-sparkles']" aria-hidden="true" />
+          {{ $t('fillWeek.button') }}
+        </button>
+      </div>
       <div class="relative">
         <DayFoodPlanCard
           v-for="dayMeal in mealDiaryStore.weeklyMeals"
@@ -151,6 +163,15 @@
         @saveMeal="handleSaveMeal"
       />
     </dialog>
+
+    <FillWeekDialog
+      v-if="fillWeekOpen"
+      :open="fillWeekOpen"
+      :family-group-id="userStore.user?.family_group_id"
+      :week-start-date="resolvedWeekKey"
+      :weekly-meals="mealDiaryStore.weeklyMeals"
+      @close="handleCloseFillWeek"
+    />
 
     <dialog id="diary_move_modal" class="modal" data-testid="diary-move-modal">
       <DiaryMoveToModal
@@ -204,6 +225,7 @@ import WeekCalendarPicker from '~/components/WeekCalendarPicker.vue';
 import MealDiarySkeleton from '~/components/diary/MealDiarySkeleton.vue';
 import DiarySyncReviewModal from '~/components/diary/DiarySyncReviewModal.vue';
 import DiaryMoveToModal from '~/components/diary/DiaryMoveToModal.vue';
+import FillWeekDialog from '~/components/diary/FillWeekDialog.vue';
 import { useDiarySlotDrag } from '~/composables/useDiarySlotDrag';
 import PullToRefreshChrome from '~/components/PullToRefreshChrome.vue';
 import { useDateUtils } from '~/composables/useDateUtils.ts';
@@ -230,6 +252,27 @@ const { showSuccess, showError } = useToast();
 const { track } = useAnalytics();
 const { refreshEntitlements, canNavigateToWeek, isWeekReadOnly: checkWeekReadOnly, billing } = useEntitlements();
 const { openPaywall } = usePaywall();
+const { aiEnabled, ensureConsent } = useSmartFeatures();
+
+const fillWeekOpen = ref(false);
+const fillWeekButton = ref(null);
+const showFillWeek = computed(
+  () =>
+    aiEnabled.value &&
+    hasMealData.value &&
+    !isWeekReadOnly.value &&
+    !!resolvedWeekKey.value &&
+    !isDayInPast(resolvedWeekKey.value, 7)
+);
+
+const handleOpenFillWeek = async () => {
+  if (await ensureConsent('fill_my_week')) fillWeekOpen.value = true;
+};
+
+const handleCloseFillWeek = () => {
+  fillWeekOpen.value = false;
+  nextTick(() => fillWeekButton.value?.focus());
+};
 
 const mealSlots = ref([]);
 

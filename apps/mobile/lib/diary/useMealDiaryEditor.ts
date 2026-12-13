@@ -160,6 +160,32 @@ export async function queueMealDiaryMove(
   return { swap: plan.swap, meals };
 }
 
+/** Queues reviewed Fill my week picks as sync edits (eaters untouched), applies them locally, then flushes. */
+export async function applyFillWeekEntries(
+  queryClient: QueryClient,
+  familyGroupId: number,
+  weekKey: string,
+  weeklyMeals: DailyMeal[],
+  entries: { day_of_week: number; meal_slot_id: number; recipe_id: number; dish: string }[]
+): Promise<void> {
+  bumpMealDiaryFetchRevision(familyGroupId, weekKey);
+  let meals = weeklyMeals;
+  for (const entry of entries) {
+    await recordMealDiaryPendingEdit(familyGroupId, {
+      week_start_date: weekKey,
+      day_of_week: entry.day_of_week,
+      meal_slot_id: entry.meal_slot_id,
+      baseline: dishBaseline(readDeviceSlotValue(meals, entry.day_of_week, null, entry.meal_slot_id)),
+      dish: entry.dish,
+      recipe_id: entry.recipe_id,
+    });
+    meals = applyLocalSlotValue(meals, weekKey, entry.day_of_week, entry.meal_slot_id, null, entry.dish, entry.recipe_id);
+  }
+  queryClient.setQueryData(mealDiaryKeys.weekly(familyGroupId, weekKey), meals);
+  await saveWeeklyMealsCache(familyGroupId, weekKey, meals);
+  void flushMealDiaryPending(queryClient, familyGroupId);
+}
+
 function dishBaseline({ dish, recipe_id }: MealDiarySlotValue): MealDiarySlotValue {
   return { dish, recipe_id };
 }

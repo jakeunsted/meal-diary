@@ -698,5 +698,29 @@
     "reportOther": "Something else",
     "reportThanks": "Thanks, we'll look into it.",
     "updateFailed": "Couldn't update smart features"
+  },
+  "fillWeek": {
+    "button": "Fill my week",
+    "title": "Fill my week",
+    "intro": "We'll suggest recipes from your collection for the empty meals this week. Only recipes that suit everyone eating are used.",
+    "slotsLabel": "Which meals?",
+    "quickLabel": "Quick nights (optional)",
+    "draft": "Suggest meals",
+    "shuffle": "Shuffle in",
+    "cancel": "Cancel",
+    "drafting": "Planning your week…",
+    "reviewIntro": "Check before saving. Untick anything you don't want.",
+    "keepLabel": "Keep {recipe} for {meal} on {day}",
+    "skipped": "{count} empty meal couldn't be filled | {count} empty meals couldn't be filled",
+    "discard": "Discard",
+    "apply": "Add to week ({count})",
+    "applied": "Added {count} meal to your week | Added {count} meals to your week",
+    "applyFailed": "Couldn't add the meals. Try again.",
+    "nothingToFill": "There are no empty meals left to fill this week.",
+    "notEnoughRecipes": "You need at least 3 recipes that suit everyone eating before we can fill your week. Add or import a few recipes first.",
+    "goToRecipes": "Go to recipes",
+    "failed": "Couldn't plan your week this time. Try again.",
+    "tryAgain": "Try again",
+    "close": "Close"
   }
 }

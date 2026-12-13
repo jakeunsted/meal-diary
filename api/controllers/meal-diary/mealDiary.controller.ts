@@ -276,7 +276,7 @@ interface MealDiaryWriteContext {
   weekStartDateStr: string;
 }
 
-const readMealDiaryWriteContext = (
+export const readMealDiaryWriteContext = (
   req: Request,
   res: Response
 ): MealDiaryWriteContext | null => {
