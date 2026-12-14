@@ -41,6 +41,12 @@ const cards = computed(() => [
     title: t('features.hub.cards.shopping.title'),
     body: t('features.hub.cards.shopping.body'),
   },
+  {
+    key: 'smart',
+    to: '/features/smart-features',
+    title: t('features.hub.cards.smart.title'),
+    body: t('features.hub.cards.smart.body'),
+  },
 ]);
 
 const handleCardClick = (key: string) => {
@@ -63,7 +69,7 @@ const handleOpenApp = () => {
       </p>
     </header>
 
-    <div class="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
       <NuxtLink
         v-for="card in cards"
         :key="card.key"

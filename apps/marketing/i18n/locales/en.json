@@ -79,6 +79,12 @@
         "title": "Shop by aisle, not by chaos",
         "body": "Your shared shopping list groups items by category — meat, fruit & veg, dairy and more. Add a recipe that needs onions when onions are already on the list, and they're merged with the quantities added up.",
         "alt": "Meal Diary shopping list grouped by aisle, with chicken breast, onions, double cream, kidney beans and penne pasta"
+      },
+      "smart": {
+        "title": "Help with the slow bits",
+        "body": "Smart features draft the parts that take longest: a week of meals from your own recipes, or a recipe from an Instagram or TikTok caption or a photo of a cookbook page. A person reviews every draft before it is saved, the AI never sees family profiles or allergy data, and photos aren't kept.",
+        "alt": "Meal Diary Fill my week draft on a phone: suggested meals for the week, each with a short reason and a tick box, ready to add to the diary",
+        "link": "More about Smart features"
       }
     },
     "sharing": {
@@ -105,10 +111,10 @@
     "hub": {
       "seo": {
         "title": "Features — Meal Diary",
-        "description": "Weekly meal diary, recipe book with URL import, and an aisle-sorted shopping list — shared with your household."
+        "description": "Weekly meal diary, recipe book with import, an aisle-sorted shopping list and Smart features that draft meal plans and recipes — shared with your household."
       },
       "title": "Everything you need to plan the week",
-      "subtitle": "Four parts that work together: family profiles, diary, recipes and shopping.",
+      "subtitle": "Family profiles, diary, recipes and shopping, plus Smart features to help fill them in.",
       "cards": {
         "diary": {
           "title": "Meal diary",
@@ -125,6 +131,10 @@
         "family": {
           "title": "Family profiles",
           "body": "Allergies, diets and dislikes for everyone, with clash warnings and servings that match who's eating."
+        },
+        "smart": {
+          "title": "Smart features",
+          "body": "Draft a week of meals, or a recipe from a caption or a photo. You check every draft before it's saved."
         }
       }
     },
@@ -139,7 +149,8 @@
       "points": {
         "one": "Week navigation with a clear date range",
         "two": "Day-by-day breakfast, lunch and dinner",
-        "three": "Shared with your household family group"
+        "three": "Shared with your household family group",
+        "four": "Fill my week drafts the empty meals from your own recipes, for you to check"
       },
       "alt": "Screenshot of the Meal Diary week view on a phone, showing who's eating each meal"
     },
@@ -154,7 +165,8 @@
       "points": {
         "one": "Searchable household recipe book",
         "two": "Portions and ingredient counts on each card",
-        "three": "Import from a recipe website URL"
+        "three": "Import from a recipe website URL",
+        "four": "Draft a recipe from an Instagram or TikTok caption, or a photo of a cookbook page"
       },
       "alt": "Screenshot of the Meal Diary recipe book with category filters",
       "importAlt": "Screenshot of the import-from-URL recipe chooser"
@@ -198,6 +210,41 @@
       "clashBody": "Open a recipe and see straight away if it doesn't suit someone, and why. Planned meals show the same warning in the diary.",
       "profilesTitle": "Everyone you cook for, in one place",
       "profilesBody": "Each profile has an age band, a portion size, and any allergies, diets or dislikes. Kids don't need their own account."
+    },
+    "smart": {
+      "seo": {
+        "title": "Smart features: AI meal plans and recipe import — Meal Diary",
+        "description": "Draft a week of meals from your own recipes, or turn an Instagram or TikTok caption or a recipe photo into a recipe. You review every draft before it's saved."
+      },
+      "title": "Smart features",
+      "subtitle": "Drafts that save you typing. You decide what's kept.",
+      "body": "Smart features use AI to draft things you would otherwise type out: a week of meals from your recipe book, or a recipe from a social media caption or a photo. A person reviews every draft before it is saved, the AI never sees family profiles or allergy data, and photos aren't kept.",
+      "points": {
+        "one": "Fill my week: meals for the empty slots, from your own recipes",
+        "two": "Import from Instagram or TikTok: a post link or caption becomes a draft recipe",
+        "three": "Import from a photo: a cookbook page or recipe card becomes a draft recipe",
+        "four": "Off until you allow them, and you can turn them off in your profile at any time"
+      },
+      "limits": "Allowances are shared by your family group and reset each month. Free includes 1 Fill my week, 3 Instagram or TikTok imports and 3 photo imports. Family Plus includes 12, 40 and 20.",
+      "link": "How Smart features work",
+      "fillWeek": {
+        "title": "Fill my week",
+        "body": "Choose which meals to fill and mark any quick nights. Meal Diary drafts the empty slots from recipes that suit everyone eating, with a short reason for each. Untick what you don't want, then add the rest to the week.",
+        "alt": "Meal Diary Fill my week draft on a phone: suggested meals for the week, each with a short reason and a tick box, ready to add to the diary",
+        "link": "AI weekly meal plans for families"
+      },
+      "social": {
+        "title": "Import from Instagram or TikTok",
+        "body": "Paste a public post link or the caption. You get a draft recipe with a name, ingredients and method, and anything the caption left out is flagged for you to fill in.",
+        "alt": "Meal Diary draft recipe made from a TikTok caption, with portions flagged as still to fill in before saving",
+        "link": "Importing recipes from Instagram and TikTok"
+      },
+      "photo": {
+        "title": "Import from a photo",
+        "body": "Take a photo of a cookbook page or a handwritten recipe card. Meal Diary drafts the recipe for you to check, and the photo isn't kept.",
+        "alt": "Meal Diary draft recipe for vegetable lasagne made from a photo of a cookbook page, ready to check before saving",
+        "link": "Importing a recipe from a photo"
+      }
     }
   },
   "pricing": {
@@ -214,7 +261,7 @@
     },
     "familyPlus": {
       "name": "Family Plus",
-      "summary": "More members, planning further ahead, and custom meal slots.",
+      "summary": "More members, planning further ahead, custom meal slots and more Smart features each month.",
       "trial": "Includes a 7-day trial when you upgrade in the app."
     },
     "rows": {
@@ -224,7 +271,10 @@
       "editPastWeeks": "Edit past weeks",
       "recipes": "Recipes",
       "recipeToShopping": "Add recipe ingredients to shopping list",
-      "customSlots": "Custom meal slots"
+      "customSlots": "Custom meal slots",
+      "fillMyWeek": "Smart features: Fill my week (per month)",
+      "socialImport": "Smart features: Instagram and TikTok imports (per month)",
+      "photoImport": "Smart features: photo imports (per month)"
     },
     "values": {
       "freeMembers": "4",
@@ -234,9 +284,16 @@
       "freeRecipes": "Unlimited",
       "plusRecipes": "Unlimited",
       "yes": "Yes",
-      "no": "No"
+      "no": "No",
+      "freeFillWeek": "1",
+      "plusFillWeek": "12",
+      "freeSocial": "3",
+      "plusSocial": "40",
+      "freePhoto": "3",
+      "plusPhoto": "20"
     },
-    "cta": "View plans in the app"
+    "cta": "View plans in the app",
+    "smartNote": "Smart features allowances are shared by your family group and reset each month. A person reviews every draft before it is saved, the AI never sees family profiles or allergy data, and photos aren't kept."
   },
   "about": {
     "seo": {
@@ -704,6 +761,106 @@
         "recipes": {
           "q": "Which has more recipes?",
           "a": "Samsung Food, by far. Meal Diary is a home for your own family's recipes rather than a recipe library."
+        }
+      }
+    },
+    "fillMyWeek": {
+      "nav": "AI weekly meal plan for families",
+      "seo": {
+        "title": "AI weekly meal plan for families — Meal Diary",
+        "description": "Fill my week drafts meals for the empty slots in your family's week from your own recipes. Only recipes that suit everyone eating are used, and you check every meal before it's added."
+      },
+      "title": "An AI weekly meal plan built from your family's recipes",
+      "intro": "Fill my week is one of Meal Diary's Smart features. Pick the meals you want filled and it drafts the empty slots this week from your own recipe book. You check the draft, untick anything you don't want, and only then is it added to the diary.",
+      "points": {
+        "one": "Suggestions come from recipes you've already saved, so the plan is food your family actually eats.",
+        "two": "Recipes that clash with anyone eating a meal are left out, using the allergies, diets and dislikes in your family profiles. Meal Diary does this check itself, before and after the draft.",
+        "three": "The AI never sees family profiles, ages, allergies or diets — only recipe names and details.",
+        "four": "Mark the nights you need something quick and it picks quicker recipes for them.",
+        "five": "Each suggestion comes with a short reason. Nothing is added until you've reviewed the draft."
+      },
+      "faq": {
+        "allergies": {
+          "q": "Does the AI know about our allergies?",
+          "a": "No. Family profiles, ages, allergies and diets are never sent. Meal Diary checks recipes against your profiles itself, so only recipes that suit everyone eating a meal can be suggested. Warnings are only as good as the tags on your recipes, so always check labels."
+        },
+        "recipes": {
+          "q": "How many recipes do I need?",
+          "a": "At least 3 that suit everyone eating. If you're just starting, add or import a few recipes first."
+        },
+        "limit": {
+          "q": "How often can I use it?",
+          "a": "The free plan includes 1 Fill my week a month for your family group. Family Plus includes 12."
+        },
+        "optional": {
+          "q": "Do I have to use it?",
+          "a": "No. Smart features stay off until you allow them, and each person is asked before they first use them. You can turn them off in your profile at any time."
+        }
+      }
+    },
+    "socialImport": {
+      "nav": "Import recipes from Instagram and TikTok",
+      "seo": {
+        "title": "Import recipes from Instagram and TikTok — Meal Diary",
+        "description": "Paste an Instagram or TikTok post link, or the caption, and Meal Diary drafts a recipe with ingredients and method for you to check before it joins your family's recipe book."
+      },
+      "title": "Save recipes from Instagram and TikTok to your family recipe book",
+      "intro": "Recipes in captions are easy to find and hard to cook from. Paste a public post link or the caption, and Meal Diary's Smart features draft a recipe with a name, ingredients and method. You check it, fill any gaps, and save it with the rest of your recipes.",
+      "points": {
+        "one": "Works with a public Instagram or TikTok post link, or a caption you paste in.",
+        "two": "Ingredients come through as separate lines with quantities and units, ready for the shopping list.",
+        "three": "Anything the caption didn't include, such as portions, is flagged as still to fill in.",
+        "four": "Nothing is saved until you've checked the draft and saved it yourself."
+      },
+      "faq": {
+        "link": {
+          "q": "What if the link doesn't work?",
+          "a": "Some posts can't be read from a link, for example private or deleted posts, and Stories aren't supported. Copy the caption and paste it in instead."
+        },
+        "video": {
+          "q": "Does it watch the video?",
+          "a": "No. It reads the caption text only. If the recipe is only spoken in the video, there won't be enough to draft from."
+        },
+        "limit": {
+          "q": "How many can I import?",
+          "a": "The free plan includes 3 Instagram or TikTok imports a month for your family group. Family Plus includes 40."
+        },
+        "data": {
+          "q": "What is sent to the AI?",
+          "a": "Only the caption. Family profiles, allergies, diets and account details are never sent."
+        }
+      }
+    },
+    "photoImport": {
+      "nav": "Import a recipe from a photo",
+      "seo": {
+        "title": "Import a recipe from a photo of a cookbook or recipe card — Meal Diary",
+        "description": "Take a photo of a cookbook page or a handwritten recipe card and Meal Diary drafts the recipe for you to check and save. Photos aren't kept."
+      },
+      "title": "Turn a cookbook page or recipe card into a saved recipe",
+      "intro": "Family recipes tend to live in cookbooks, on cards and on scraps of paper. Take a photo and Meal Diary's Smart features draft the recipe, with name, portions, ingredients and method, for you to check before it joins the family recipe book.",
+      "points": {
+        "one": "Works with printed cookbook pages and handwritten recipe cards.",
+        "two": "Ingredients come through as separate lines with quantities and units.",
+        "three": "Photos aren't kept. The photo is only used to make the draft.",
+        "four": "Nothing is saved until you've checked the draft and saved it yourself."
+      },
+      "faq": {
+        "handwriting": {
+          "q": "Can it read handwriting?",
+          "a": "Often, but it's best effort. A clear photo in good light works best, and you can correct anything before saving."
+        },
+        "kept": {
+          "q": "Do you keep my photo?",
+          "a": "No. The photo is used to make the draft and isn't saved with the recipe or your account."
+        },
+        "limit": {
+          "q": "How many can I import?",
+          "a": "The free plan includes 3 photo imports a month for your family group. Family Plus includes 20."
+        },
+        "data": {
+          "q": "Does the AI see my family's details?",
+          "a": "No. Only the photo you choose is sent. Family profiles, allergies, diets and account details never are."
         }
       }
     }

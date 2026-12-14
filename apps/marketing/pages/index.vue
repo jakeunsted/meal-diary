@@ -121,10 +121,22 @@ const handleFinalCta = () => {
     />
 
     <ScreenshotSection
+      :title="t('home.sections.smart.title')"
+      :body="t('home.sections.smart.body')"
+      src="/screenshots/fill-week.png"
+      :alt="t('home.sections.smart.alt')"
+    >
+      <NuxtLink to="/features/smart-features" class="mt-4 inline-block font-medium text-brand-300 underline-offset-4 hover:underline">
+        {{ t('home.sections.smart.link') }}
+      </NuxtLink>
+    </ScreenshotSection>
+
+    <ScreenshotSection
       :title="t('home.sections.shopping.title')"
       :body="t('home.sections.shopping.body')"
       src="/screenshots/shopping.png"
       :alt="t('home.sections.shopping.alt')"
+      reverse
     />
 
     <section class="mx-auto max-w-3xl px-4 py-14 text-center sm:px-6 lg:px-8">

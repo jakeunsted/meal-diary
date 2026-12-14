@@ -40,6 +40,24 @@ const rows = computed(() => [
     free: t('pricing.values.no'),
     plus: t('pricing.values.yes'),
   },
+  {
+    key: 'fillMyWeek',
+    label: t('pricing.rows.fillMyWeek'),
+    free: t('pricing.values.freeFillWeek'),
+    plus: t('pricing.values.plusFillWeek'),
+  },
+  {
+    key: 'socialImport',
+    label: t('pricing.rows.socialImport'),
+    free: t('pricing.values.freeSocial'),
+    plus: t('pricing.values.plusSocial'),
+  },
+  {
+    key: 'photoImport',
+    label: t('pricing.rows.photoImport'),
+    free: t('pricing.values.freePhoto'),
+    plus: t('pricing.values.plusPhoto'),
+  },
 ]);
 
 const handlePlansCta = () => {
@@ -105,6 +123,10 @@ const handlePlansCta = () => {
         </tbody>
       </table>
     </div>
+
+    <p class="text-sm text-ink-400">
+      {{ t('pricing.smartNote') }}
+    </p>
 
     <p class="text-sm text-ink-400">
       {{ t('pricing.note') }}

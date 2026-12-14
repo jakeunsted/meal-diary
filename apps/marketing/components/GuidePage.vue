@@ -7,6 +7,8 @@ interface Props {
   showLabelNote?: boolean;
   /** Secondary link next to the web app button. */
   related?: { to: string; labelKey: string };
+  /** Optional phone screenshot under the points; `altKey` is an i18n key. */
+  image?: { src: string; altKey: string };
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -90,6 +92,9 @@ const handleOpenApp = () => {
         <span>{{ point }}</span>
       </li>
     </ul>
+    <figure v-if="image" class="mx-auto mt-10 max-w-xs overflow-hidden rounded-[1.75rem] border border-white/10 bg-ink-950 shadow-2xl shadow-black/40">
+      <img :src="image.src" :alt="t(image.altKey)" width="470" height="1022" class="h-auto w-full" loading="lazy" decoding="async">
+    </figure>
     <template v-if="hasCompare">
       <h2 class="mt-10 font-display text-2xl font-semibold text-white">
         {{ t('guides.compareTitle') }}
