@@ -92,6 +92,18 @@
           "cameraPermission": "Meal Diary uses the camera when you take a photo of a recipe to import.",
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-share-intent",
+        {
+          "iosShareExtensionName": "Add to Meal Diary",
+          "iosActivationRules": {
+            "NSExtensionActivationSupportsWebURLWithMaxCount": 1,
+            "NSExtensionActivationSupportsWebPageWithMaxCount": 1,
+            "NSExtensionActivationSupportsText": true
+          },
+          "androidIntentFilters": ["text/*"]
+        }
       ]
     ],
     "experiments": {

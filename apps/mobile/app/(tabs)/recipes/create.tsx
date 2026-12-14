@@ -3,10 +3,12 @@ import {
   FEATURE_FLAGS,
   SOCIAL_CAPTION_MAX_LENGTH,
   classifySharedText,
+  isSocialHost,
   recipeTagsSavedProperties,
   type SocialRecipeDraft,
 } from '@meal-diary/shared';
 import { useRouter, type Href } from 'expo-router';
+import { useShareIntentContext } from 'expo-share-intent';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -83,6 +85,8 @@ export default function CreateRecipeScreen() {
   const [socialDraft, setSocialDraft] = useState<SocialRecipeDraft | null>(null);
   // A link in the link field is always sent as `url`; a lone post link pasted as the caption is too.
   const socialPayload = socialUrl.trim() ? { url: socialUrl.trim() } : classifySharedText(socialCaption);
+  const [socialSource, setSocialSource] = useState<'paste' | 'share'>('paste');
+  const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntentContext();
   const [photo, setPhoto] = useState<RecipePhoto | null>(null);
   // Photo and social drafts share the review and save.
   const isPhoto = creationMode === 'photo';
@@ -103,6 +107,23 @@ export default function CreateRecipeScreen() {
       clearTimeout(creatingTimeout);
     };
   }, [importRecipeMutation.isPending]);
+
+  // A shared post opens social import with the link (or text) filled in. The draft route is the gate:
+  // with Smart features off it answers "resting".
+  useEffect(() => {
+    if (!hasShareIntent) return;
+    const link = shareIntent.webUrl && isSocialHost(shareIntent.webUrl) ? shareIntent.webUrl : null;
+    const shared = classifySharedText(link ?? shareIntent.text ?? shareIntent.webUrl ?? '');
+    resetShareIntent();
+    if (!shared) return;
+    setSocialDraft(null);
+    setSocialError(null);
+    setSocialUrl('url' in shared ? shared.url : '');
+    setSocialCaption('caption' in shared ? shared.caption : '');
+    setSocialSource('share');
+    setCreationMode('social');
+    setCreationMethodVisible(false);
+  }, [hasShareIntent, shareIntent, resetShareIntent]);
 
   const handleOpenPlans = () => {
     openPlans(router);
@@ -136,7 +157,7 @@ export default function CreateRecipeScreen() {
         body: { family_group_id: familyGroupId, ...socialPayload },
       });
       setSocialDraft(draft);
-      captureEvent('social_recipe_drafted', { source: 'paste' });
+      captureEvent('social_recipe_drafted', { source: socialSource });
       refreshAiUsage();
     } catch (error) {
       const code = error instanceof ApiError ? error.code : undefined;
