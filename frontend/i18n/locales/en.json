@@ -184,6 +184,40 @@
       "validating": "Validating the link...",
       "fetching": "Fetching the recipe page...",
       "creating": "Creating your recipe..."
+    },
+    "chooseMethodDescriptionSocial": "Create it by hand, import it from a recipe website, or bring in an Instagram or TikTok caption.",
+    "socialOptionTitle": "Import from Instagram or TikTok",
+    "socialOptionDescription": "Paste a public post link or the caption. You'll review it before it joins the family recipes.",
+    "social": {
+      "urlLabel": "Post link",
+      "urlPlaceholder": "https://www.instagram.com/p/… or a TikTok link",
+      "captionLabel": "Caption",
+      "captionPlaceholder": "Or paste the caption here",
+      "preview": "Preview recipe",
+      "loadingTitle": "Reading the caption...",
+      "checkBeforeSaving": "This draft was made by Smart features from the caption. Check it before saving.",
+      "missingTitle": "Still to fill in",
+      "missing": {
+        "name": "Name",
+        "ingredients": "Ingredients",
+        "instructions": "Steps",
+        "portions": "Portions"
+      },
+      "warnings": {
+        "multiple_recipes": "This caption looks like more than one recipe. Only the first one is shown.",
+        "not_a_recipe": "This doesn't look like a recipe. You can paste a different caption or type the rest.",
+        "followed_recipe_url": "The ingredients and steps came from the recipe link in the caption.",
+        "recipe_site_parse_failed": "The recipe link in the caption could not be read. Review what came from the caption."
+      },
+      "errors": {
+        "unavailable": "That post is private, needs a login, or is a story. Paste the caption instead.",
+        "noCaption": "This post has no caption we can read. The recipe may only be spoken, in the comments, or in the bio. Paste the caption or type the recipe.",
+        "notSocial": "That link is not an Instagram or TikTok post. Use Import from URL for a recipe website.",
+        "tooLong": "That caption is too long to import. Shorten it and try again.",
+        "refused": "We can't make a recipe from that caption. Try a different one or type the recipe.",
+        "resting": "Smart features are resting. Try again later, or type the recipe.",
+        "generic": "Couldn't read that post. Paste the caption and try again."
+      }
     }
   },
   "Delete Recipe": "Delete Recipe",
@@ -506,7 +540,8 @@
     "addedToShoppingList": "Added {count} item to your shopping list | Added {count} items to your shopping list",
     "addedAndMerged": "Added {added}, merged {merged} into items already on your list",
     "mergedIntoList": "Merged {merged} into items already on your list",
-    "loadFailed": "Failed to load recipe"
+    "loadFailed": "Failed to load recipe",
+    "sourceLink": "View original"
   },
   "recipeSync": {
     "pending": "Recipe changes are saved on this device until they sync.",

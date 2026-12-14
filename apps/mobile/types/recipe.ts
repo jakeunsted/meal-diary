@@ -38,6 +38,7 @@ export interface Recipe {
   allergens?: UkAllergen[];
   diets?: Diet[];
   dietary_reviewed_at?: string | null;
+  source_url?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -52,6 +53,8 @@ export interface CreateRecipePayload {
   /** Sending either (even []) marks the recipe reviewed. Omit both when the flag is off. */
   allergens?: UkAllergen[];
   diets?: Diet[];
+  /** The post or page a draft came from. Saved on create only. */
+  source_url?: string | null;
 }
 
 export interface ImportRecipeFromUrlPayload {

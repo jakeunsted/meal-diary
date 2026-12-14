@@ -50,6 +50,7 @@ export interface CreateRecipeInput {
   category_ids?: number[];
   allergens?: unknown;
   diets?: unknown;
+  source_url?: string | null;
 }
 
 interface UpdateRecipeInput {
@@ -149,6 +150,7 @@ export const createRecipe = async (input: CreateRecipeInput): Promise<Recipe> =>
       description: input.description,
       instructions: input.instructions,
       portions: input.portions,
+      source_url: input.source_url && input.source_url.length <= 2048 ? input.source_url : null,
       ...dietary,
     }, { transaction });
 

@@ -1,5 +1,11 @@
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { FEATURE_FLAGS, recipeTagsSavedProperties } from '@meal-diary/shared';
+import {
+  FEATURE_FLAGS,
+  SOCIAL_CAPTION_MAX_LENGTH,
+  classifySharedText,
+  recipeTagsSavedProperties,
+  type SocialRecipeDraft,
+} from '@meal-diary/shared';
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +16,8 @@ import {
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AiReportLink } from '@/components/ai/AiReportLink';
+import { AiUsageNote } from '@/components/ai/AiUsageNote';
 import { RecipeForm, type RecipeFormValues } from '@/components/recipe/RecipeForm';
 import { DialogModal, DialogPanel } from '@/components/ui/DialogModal';
 import { Box } from '@/components/ui/box';
@@ -17,7 +25,9 @@ import { Button, ButtonSpinner, ButtonText } from '@/components/ui/button';
 import { Heading } from '@/components/ui/heading';
 import { ScreenTitle } from '@/components/ui/ScreenTitle';
 import { Text } from '@/components/ui/text';
+import { ensureConsent, handleAiError, refreshAiUsage } from '@/lib/ai/smartFeatures';
 import { captureEvent, captureException } from '@/lib/analytics/posthog';
+import { apiFetch, ApiError } from '@/lib/api/client';
 import { openPlans } from '@/lib/billing/openPlans';
 import { getEntitlementFeatureFromError } from '@/lib/entitlements/entitlementErrors';
 import { usePaywallStore } from '@/lib/entitlements/paywallStore';
@@ -25,7 +35,18 @@ import { useRecipeEntitlements } from '@/lib/entitlements/useRecipeEntitlements'
 import { useFeatureFlag } from '@/lib/feature-flags/useFeatureFlag';
 import { useCurrentUser, useEntitlements } from '@/lib/queries/profile';
 import { useCreateRecipe, useImportRecipeFromUrl } from '@/lib/queries/recipes';
-import type { CreateRecipePayload, ImportRecipeFromUrlPayload } from '@/types/recipe';
+import type { CreateRecipePayload, ImportRecipeFromUrlPayload, Recipe } from '@/types/recipe';
+
+type CreationMode = 'manual' | 'import' | 'social';
+
+const SOCIAL_ERROR_KEYS: Record<string, string> = {
+  social_post_unavailable: 'recipeImport.social.errors.unavailable',
+  social_caption_missing: 'recipeImport.social.errors.noCaption',
+  not_a_social_post: 'recipeImport.social.errors.notSocial',
+  social_caption_too_long: 'recipeImport.social.errors.tooLong',
+  ai_refused: 'recipeImport.social.errors.refused',
+  ai_unavailable: 'recipeImport.social.errors.resting',
+};
 
 export default function CreateRecipeScreen() {
   const { t } = useTranslation();
@@ -39,12 +60,20 @@ export default function CreateRecipeScreen() {
   const importRecipeMutation = useImportRecipeFromUrl();
   const openPaywall = usePaywallStore((state) => state.openPaywall);
   const allergenTagsEnabled = useFeatureFlag(FEATURE_FLAGS.allergenTags);
+  const aiEnabled = useFeatureFlag(FEATURE_FLAGS.aiEnabled);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
-  const [creationMode, setCreationMode] = useState<'manual' | 'import' | null>(null);
+  const [creationMode, setCreationMode] = useState<CreationMode | null>(null);
   const [creationMethodVisible, setCreationMethodVisible] = useState(true);
   const [importUrl, setImportUrl] = useState('');
   const [importProgressStep, setImportProgressStep] = useState(0);
+  const [socialUrl, setSocialUrl] = useState('');
+  const [socialCaption, setSocialCaption] = useState('');
+  const [socialError, setSocialError] = useState<string | null>(null);
+  const [isDrafting, setIsDrafting] = useState(false);
+  const [socialDraft, setSocialDraft] = useState<SocialRecipeDraft | null>(null);
+  // A link in the link field is always sent as `url`; a lone post link pasted as the caption is too.
+  const socialPayload = socialUrl.trim() ? { url: socialUrl.trim() } : classifySharedText(socialCaption);
 
   useEffect(() => {
     if (!importRecipeMutation.isPending) {
@@ -74,11 +103,67 @@ export default function CreateRecipeScreen() {
     router.back();
   };
 
-  const handleSelectCreationMode = (mode: 'manual' | 'import') => {
+  const handleSelectCreationMode = (mode: CreationMode) => {
     setCreationMode(mode);
     setCreationMethodVisible(false);
     setSubmitError(null);
     setImportError(null);
+    setSocialError(null);
+  };
+
+  const handlePreviewSocialRecipe = async () => {
+    if (!familyGroupId || !socialPayload || !(await ensureConsent('social_recipe_import'))) return;
+
+    setSocialError(null);
+    setIsDrafting(true);
+    try {
+      const draft = await apiFetch<SocialRecipeDraft>('/recipes/import-social-draft', {
+        method: 'POST',
+        body: { family_group_id: familyGroupId, ...socialPayload },
+      });
+      setSocialDraft(draft);
+      captureEvent('social_recipe_drafted', { source: 'paste' });
+      refreshAiUsage();
+    } catch (error) {
+      const code = error instanceof ApiError ? error.code : undefined;
+      const reason =
+        code && SOCIAL_ERROR_KEYS[code]
+          ? code
+          : await handleAiError('social_recipe_import', error, entitlementsQuery.data?.plan ?? 'free');
+      captureEvent('social_recipe_import_failed', { reason: reason === 'ai_unavailable' ? 'unavailable' : reason });
+      if (reason !== 'quota') setSocialError(t(SOCIAL_ERROR_KEYS[reason] ?? 'recipeImport.social.errors.generic'));
+    } finally {
+      setIsDrafting(false);
+    }
+  };
+
+  const handleCancelSocialDraft = () => {
+    setSocialDraft(null);
+    setCreationMethodVisible(true);
+  };
+
+  const handleSaveSocialRecipe = async (formData: RecipeFormValues) => {
+    if (!familyGroupId || !socialDraft) return;
+    setSubmitError(null);
+    try {
+      const recipe = await createRecipeMutation.mutateAsync({
+        familyGroupId,
+        payload: { ...(formData as CreateRecipePayload), source_url: socialDraft.source_url },
+      });
+      const edited =
+        formData.name !== (socialDraft.name ?? '') ||
+        (formData.ingredients?.length ?? 0) !== socialDraft.ingredients.length;
+      captureEvent('social_recipe_imported', { edited });
+      void entitlementsQuery.refetch();
+      router.replace(`/(tabs)/recipes/${recipe.id}` as Href);
+    } catch (error) {
+      const entitlementFeature = getEntitlementFeatureFromError(error);
+      if (entitlementFeature) {
+        openPaywall(entitlementFeature);
+        return;
+      }
+      setSubmitError(t('recipeForm.createFailed'));
+    }
   };
 
   const handleCreate = async (formData: RecipeFormValues) => {
@@ -275,6 +360,120 @@ export default function CreateRecipeScreen() {
                     </Button>
                   </Box>
                 </Box>
+              ) : creationMode === 'social' && !socialDraft ? (
+                <Box className="rounded-2xl border border-white/10 bg-surface px-4 py-4" testID="social-import-card">
+                  <Heading className="text-ice" size="md">
+                    {t('recipeImport.socialOptionTitle')}
+                  </Heading>
+                  <Text className="mt-2 text-sm text-ice/70">{t('recipeImport.socialOptionDescription')}</Text>
+
+                  <Text className="mb-2 mt-4 text-sm font-semibold text-ice">{t('recipeImport.social.urlLabel')}</Text>
+                  <TextInput
+                    className={importInputClassName}
+                    placeholder={t('recipeImport.social.urlPlaceholder')}
+                    placeholderTextColor="rgba(241, 245, 249, 0.4)"
+                    value={socialUrl}
+                    onChangeText={setSocialUrl}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    keyboardType="url"
+                    editable={!isDrafting}
+                    testID="social-import-url-input"
+                  />
+
+                  <Text className="mb-2 mt-4 text-sm font-semibold text-ice">
+                    {t('recipeImport.social.captionLabel')}
+                  </Text>
+                  <TextInput
+                    className={`${importInputClassName} min-h-32`}
+                    placeholder={t('recipeImport.social.captionPlaceholder')}
+                    placeholderTextColor="rgba(241, 245, 249, 0.4)"
+                    value={socialCaption}
+                    onChangeText={setSocialCaption}
+                    multiline
+                    textAlignVertical="top"
+                    maxLength={SOCIAL_CAPTION_MAX_LENGTH}
+                    editable={!isDrafting && !socialUrl.trim()}
+                    testID="social-import-caption-input"
+                  />
+
+                  {socialError ? (
+                    <Box className="mt-4 rounded-lg bg-red-500/15 px-4 py-3" testID="social-import-error">
+                      <Text className="text-sm text-red-400">{socialError}</Text>
+                    </Box>
+                  ) : null}
+
+                  {isDrafting ? (
+                    <Box className="mt-4 rounded-lg bg-primary/15 px-4 py-3" testID="social-import-loading">
+                      <Text className="text-sm font-semibold text-ice">{t('recipeImport.social.loadingTitle')}</Text>
+                    </Box>
+                  ) : null}
+
+                  <Box className="mt-4">
+                    <AiUsageNote feature="social_recipe_import" />
+                  </Box>
+
+                  <Box className="mt-4 flex-row justify-end gap-2">
+                    <Button variant="ghost" onPress={() => router.back()} disabled={isDrafting}>
+                      <ButtonText>{t('common.cancel')}</ButtonText>
+                    </Button>
+                    <Button
+                      className="bg-primary"
+                      onPress={handlePreviewSocialRecipe}
+                      disabled={!socialPayload || isDrafting}
+                      testID="social-import-preview-button"
+                    >
+                      {isDrafting ? <ButtonSpinner color="#F1F5F9" /> : null}
+                      <ButtonText className="text-ice">{t('recipeImport.social.preview')}</ButtonText>
+                    </Button>
+                  </Box>
+                </Box>
+              ) : creationMode === 'social' && socialDraft ? (
+                <>
+                  {socialDraft.missing.length || socialDraft.warnings.length ? (
+                    <Box
+                      className="mb-4 rounded-lg border border-warning/40 bg-warning/15 px-4 py-3"
+                      testID="social-import-review"
+                    >
+                      {socialDraft.missing.length ? (
+                        <>
+                          <Text className="font-semibold text-ice">{t('recipeImport.social.missingTitle')}</Text>
+                          {socialDraft.missing.map((gap) => (
+                            <Text key={gap} className="text-sm text-ice" testID={`social-import-missing-${gap}`}>
+                              • {t(`recipeImport.social.missing.${gap}`)}
+                            </Text>
+                          ))}
+                        </>
+                      ) : null}
+                      {socialDraft.warnings.map((warning) => (
+                        <Text key={warning} className="mt-1 text-sm text-ice">
+                          {t(`recipeImport.social.warnings.${warning}`)}
+                        </Text>
+                      ))}
+                    </Box>
+                  ) : null}
+                  <Text className="mb-4 text-sm text-ice/70">{t('recipeImport.social.checkBeforeSaving')}</Text>
+                  {submitError ? (
+                    <Box className="mb-4 rounded-lg bg-red-500/15 px-4 py-3">
+                      <Text className="text-sm text-red-400">{submitError}</Text>
+                    </Box>
+                  ) : null}
+                  <RecipeForm
+                    initialData={
+                      { ...socialDraft, id: 0, family_group_id: familyGroupId ?? 0, created_by: 0, name: socialDraft.name ?? '' } as Recipe
+                    }
+                    submitLabel={t('recipeForm.createRecipe')}
+                    showDietary={allergenTagsEnabled}
+                    suggestDietary
+                    isLoading={createRecipeMutation.isPending}
+                    onSubmit={handleSaveSocialRecipe}
+                    onCancel={handleCancelSocialDraft}
+                  />
+                  <Box className="mt-4 flex-row flex-wrap items-center justify-between gap-2">
+                    <AiUsageNote feature="social_recipe_import" />
+                    <AiReportLink feature="social_recipe_import" />
+                  </Box>
+                </>
               ) : creationMode === 'manual' ? (
                 <>
                   {submitError ? (
@@ -301,7 +500,9 @@ export default function CreateRecipeScreen() {
           <Heading size="lg" className="mb-3 text-ice">
             {t('recipeImport.chooseMethodTitle')}
           </Heading>
-          <Text className="mb-6 text-ice/80">{t('recipeImport.chooseMethodDescription')}</Text>
+          <Text className="mb-6 text-ice/80">
+            {t(aiEnabled ? 'recipeImport.chooseMethodDescriptionSocial' : 'recipeImport.chooseMethodDescription')}
+          </Text>
           <Box className="gap-3">
             <Pressable
               accessibilityRole="button"
@@ -325,6 +526,17 @@ export default function CreateRecipeScreen() {
                 {t('recipeImport.importOptionDescription')}
               </Text>
             </Pressable>
+            {aiEnabled ? (
+              <Pressable
+                accessibilityRole="button"
+                className="rounded-xl border border-white/10 bg-base px-4 py-4"
+                onPress={() => handleSelectCreationMode('social')}
+                testID="recipe-create-method-social"
+              >
+                <Text className="font-semibold text-ice">{t('recipeImport.socialOptionTitle')}</Text>
+                <Text className="mt-1 text-sm text-ice/70">{t('recipeImport.socialOptionDescription')}</Text>
+              </Pressable>
+            ) : null}
           </Box>
           <Box className="mt-6 flex-row justify-end">
             <Button variant="ghost" onPress={handleCloseMethodDialog}>

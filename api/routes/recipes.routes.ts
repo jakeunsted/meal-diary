@@ -1,6 +1,8 @@
 import express from 'express';
 import * as recipeController from '../controllers/recipe/recipe.controller.ts';
 import { authenticateToken, requireFamilyMember } from '../middleware/auth.middleware.ts';
+import { requireAi } from '../middleware/ai.middleware.ts';
+import { aiDraftLimiter } from '../middleware/rateLimit.middleware.ts';
 
 const router = express.Router();
 
@@ -79,6 +81,10 @@ const router = express.Router();
  *           format: date-time
  *           nullable: true
  *           description: Set when allergens or diets are saved (even as empty arrays). Null means not checked yet.
+ *         source_url:
+ *           type: string
+ *           nullable: true
+ *           description: The post or page the recipe was imported from. Set on create only.
  *         created_at:
  *           type: string
  *           format: date-time
@@ -303,6 +309,52 @@ router.post('/import-from-url', authenticateToken, async (req, res, next) => {
     next(error);
   }
 });
+
+/**
+ * @openapi
+ * /recipes/import-social-draft:
+ *   post:
+ *     summary: Draft a recipe from an Instagram or TikTok post or a pasted caption
+ *     description: Send exactly one of url or caption. Saves nothing; save with POST /recipes and source_url.
+ *     tags: [Recipes]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [family_group_id]
+ *             properties:
+ *               family_group_id: { type: integer }
+ *               url: { type: string }
+ *               caption: { type: string, maxLength: 8000 }
+ *     responses:
+ *       200:
+ *         description: The draft, with missing fields and warnings
+ *       400:
+ *         description: Bad body, invalid URL, or social_caption_too_long
+ *       403:
+ *         description: ai_consent_required, or ENTITLEMENT_REQUIRED (monthly quota used)
+ *       422:
+ *         description: not_a_social_post, social_post_unavailable, social_caption_missing or ai_refused
+ *       502:
+ *         description: ai_invalid_output
+ *       503:
+ *         description: ai_unavailable
+ */
+router.post(
+  '/import-social-draft',
+  authenticateToken,
+  aiDraftLimiter,
+  requireAi('social_recipe_import'),
+  async (req, res, next) => {
+    try {
+      await recipeController.draftSocialRecipeFromPost(req, res);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 /**
  * @openapi

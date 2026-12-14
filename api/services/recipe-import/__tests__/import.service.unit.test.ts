@@ -51,6 +51,7 @@ describe('recipe-import/import.service', () => {
         { name: 'Onion', quantity: 1, unit: undefined },
         { name: 'Curry powder', quantity: 2, unit: 'tsp' },
       ],
+      source_url: 'https://example.com/curry',
     });
     expect(result).toEqual({ id: 42 });
   });

@@ -1,0 +1,90 @@
+/** Social caption import: one Instagram or TikTok post or a pasted caption becomes a draft recipe. */
+
+export const SOCIAL_CAPTION_MAX_LENGTH = 8000;
+
+export const SOCIAL_RECIPE_GAPS = ['name', 'ingredients', 'instructions', 'portions'] as const;
+export type SocialRecipeGap = (typeof SOCIAL_RECIPE_GAPS)[number];
+
+export const SOCIAL_RECIPE_WARNINGS = [
+  'multiple_recipes',
+  'not_a_recipe',
+  'followed_recipe_url',
+  'recipe_site_parse_failed',
+] as const;
+export type SocialRecipeWarning = (typeof SOCIAL_RECIPE_WARNINGS)[number];
+
+/** 422 codes from the draft route (AI errors use AiErrorCode). */
+export type SocialRecipeErrorCode =
+  | 'not_a_social_post'
+  | 'social_post_unavailable'
+  | 'social_caption_missing'
+  | 'social_caption_too_long';
+
+export interface SocialRecipeDraftRequest {
+  family_group_id: number;
+  url?: string;
+  caption?: string;
+}
+
+export interface SocialRecipeDraftIngredient {
+  name: string;
+  quantity: number | null;
+  unit: string | null;
+}
+
+export interface SocialRecipeDraft {
+  name: string | null;
+  description: string | null;
+  instructions: string | null;
+  portions: number | null;
+  ingredients: SocialRecipeDraftIngredient[];
+  source_url: string | null;
+  missing: SocialRecipeGap[];
+  warnings: SocialRecipeWarning[];
+}
+
+const SOCIAL_HOSTS = ['instagram.com', 'tiktok.com'];
+
+const parseUrl = (value: string): URL | null => {
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url : null;
+  } catch {
+    return null;
+  }
+};
+
+const hostOf = (url: URL) => url.hostname.toLowerCase().replace(/\.+$/, '');
+
+/** instagram.com, tiktok.com and their subdomains (www, m, vm, vt). */
+export const isSocialHost = (value: string | URL): boolean => {
+  const url = typeof value === 'string' ? parseUrl(value) : value;
+  if (!url) return false;
+  const host = hostOf(url);
+  return SOCIAL_HOSTS.some((social) => host === social || host.endsWith(`.${social}`));
+};
+
+/** Stories expire and need a login, so they can't be read. */
+export const isSocialStoryUrl = (value: string | URL): boolean => {
+  const url = typeof value === 'string' ? parseUrl(value) : value;
+  return !!url && isSocialHost(url) && /^\/stories(\/|$)/i.test(url.pathname);
+};
+
+/** Shared or pasted text: a lone social post link is sent as `url`, anything else as `caption`. */
+export const classifySharedText = (text: string): { url: string } | { caption: string } | null => {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  if (!/\s/.test(trimmed) && isSocialHost(trimmed)) return { url: trimmed };
+  return { caption: trimmed };
+};
+
+/** The fields a draft still lacks. */
+export const socialRecipeGaps = (draft: {
+  name: string | null;
+  instructions: string | null;
+  portions: number | null;
+  ingredients: unknown[];
+}): SocialRecipeGap[] =>
+  SOCIAL_RECIPE_GAPS.filter((gap) =>
+    gap === 'ingredients' ? draft.ingredients.length === 0 : !draft[gap]
+  );

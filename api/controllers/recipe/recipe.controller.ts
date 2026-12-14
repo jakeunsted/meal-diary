@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { parseRecipeSyncValue, type RecipeSyncValue } from '@meal-diary/shared';
+import { parseRecipeSyncValue, SOCIAL_CAPTION_MAX_LENGTH, type RecipeSyncValue } from '@meal-diary/shared';
 import { User } from '../../db/models/associations.ts';
 import * as recipeService from '../../services/recipe.service.ts';
 import {
@@ -13,7 +13,10 @@ import { InvalidRecipeCategoryError } from '../../services/recipeCategories.serv
 import {
   InvalidRecipeImportUrlError,
   RecipeImportParseError,
+  SocialRecipeDraftError,
 } from '../../services/recipe-import/errors.ts';
+import { draftSocialRecipe } from '../../services/recipe-import/socialDraft.service.ts';
+import { handleAiError } from '../../services/ai/errors.ts';
 import { routeParamInt } from '../../utils/routeParam.ts';
 
 const handleRecipeWriteError = (error: unknown, res: Response): boolean => {
@@ -92,7 +95,7 @@ export const getRecipeById = async (req: Request, res: Response) => {
  */
 export const createRecipe = async (req: Request, res: Response) => {
   try {
-    const { family_group_id, name, description, instructions, portions, ingredients, category_ids, allergens, diets } = req.body;
+    const { family_group_id, name, description, instructions, portions, ingredients, category_ids, allergens, diets, source_url } = req.body;
     const user = req.user as User;
 
     if (!family_group_id || !name) {
@@ -126,6 +129,8 @@ export const createRecipe = async (req: Request, res: Response) => {
       category_ids,
       allergens,
       diets,
+      // Only http(s) links are kept; anything else is dropped rather than rejected.
+      source_url: typeof source_url === 'string' && /^https?:\/\//i.test(source_url) ? source_url : null,
     });
 
     return res.status(201).json(recipe);
@@ -322,5 +327,50 @@ export const deleteRecipe = async (req: Request, res: Response) => {
   } catch (error) {
     console.error('Error deleting recipe:', error);
     return res.status(500).json({ message: 'Failed to delete recipe' });
+  }
+};
+
+/**
+ * Draft a recipe from one Instagram or TikTok post or a pasted caption. Saves nothing.
+ * Mounted behind requireAi('social_recipe_import'), which checks the family, consent and quota
+ * and sets req.entitlements.
+ */
+export const draftSocialRecipeFromPost = async (req: Request, res: Response) => {
+  try {
+    const { family_group_id, url, caption } = req.body ?? {};
+    const user = req.user as User;
+    const hasUrl = typeof url === 'string' && url.trim() !== '';
+    const hasCaption = typeof caption === 'string' && caption.trim() !== '';
+
+    if (!family_group_id || hasUrl === hasCaption) {
+      return res.status(400).json({ message: 'Family group ID and either a post URL or a caption are required' });
+    }
+    if (hasCaption && caption.length > SOCIAL_CAPTION_MAX_LENGTH) {
+      return res.status(400).json({ code: 'social_caption_too_long', message: 'Caption is too long' });
+    }
+
+    const draft = await draftSocialRecipe({
+      url: hasUrl ? url : undefined,
+      caption: hasCaption ? caption : undefined,
+      plan: req.entitlements!.plan,
+      familyGroupId: user.dataValues.family_group_id!,
+      userId: user.dataValues.id,
+    });
+    return res.status(200).json(draft);
+  } catch (error) {
+    if (error instanceof InvalidRecipeImportUrlError) {
+      return res.status(400).json({ message: error.message });
+    }
+    if (error instanceof SocialRecipeDraftError) {
+      const message = {
+        not_a_social_post: 'Not an Instagram or TikTok post',
+        social_post_unavailable: 'This post cannot be read',
+        social_caption_missing: 'This post has no caption',
+      }[error.code];
+      return res.status(422).json({ code: error.code, message });
+    }
+    if (handleAiError(error, res) || handleEntitlementError(error, res)) return;
+    console.error('Error drafting social recipe:', error instanceof Error ? error.name : 'unknown');
+    return res.status(500).json({ message: 'Failed to preview social recipe' });
   }
 };

@@ -14,7 +14,7 @@ import { Button, ButtonSpinner, ButtonText } from '@/components/ui/button';
 import { Heading } from '@/components/ui/heading';
 import { Spinner } from '@/components/ui/spinner';
 import { Text } from '@/components/ui/text';
-import { handleAiError, useSmartFeaturesStore } from '@/lib/ai/smartFeatures';
+import { handleAiError, refreshAiUsage, useSmartFeaturesStore } from '@/lib/ai/smartFeatures';
 import { captureEvent } from '@/lib/analytics/posthog';
 import { apiFetch, ApiError } from '@/lib/api/client';
 import { getDayName } from '@/lib/diary/dateUtils';
@@ -118,6 +118,7 @@ export function FillWeekModal({ visible, familyGroupId, weekKey, weeklyMeals, pl
       setKept(draft.entries.map(key));
       setSkippedCount(draft.skipped.filter((skip) => skip.code !== 'slot_not_empty').length);
       captureEvent('fill_week_drafted', { entries: draft.entries.length, skipped: draft.skipped.length, ai: useAi });
+      if (useAi) refreshAiUsage();
       setStep(draft.entries.length ? 'review' : 'nothing');
     } catch (error) {
       if (error instanceof ApiError && error.code === 'not_enough_recipes') {

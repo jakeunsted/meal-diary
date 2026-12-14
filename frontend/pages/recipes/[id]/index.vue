@@ -63,6 +63,17 @@
 
       <p v-if="recipe.description" class="text-base-content/70 mb-4 break-words">{{ recipe.description }}</p>
 
+      <a
+        v-if="recipe.source_url"
+        :href="recipe.source_url"
+        target="_blank"
+        rel="noopener noreferrer nofollow"
+        class="link link-primary text-sm inline-block mb-4"
+        data-testid="recipe-source-link"
+      >
+        {{ $t('recipeDetail.sourceLink') }}
+      </a>
+
       <div v-if="recipe.portions" class="badge badge-primary mb-4">
         {{ recipe.portions }} {{ $t('portions') }}
       </div>

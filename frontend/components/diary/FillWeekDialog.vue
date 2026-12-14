@@ -141,7 +141,7 @@ const { api } = useApi();
 const { track } = useAnalytics();
 const { showSuccess, showError } = useToast();
 const { getDayName } = useDateUtils();
-const { resting, handleAiError } = useSmartFeatures();
+const { resting, handleAiError, refreshUsage } = useSmartFeatures();
 const mealDiaryStore = useMealDiaryStore();
 
 const titleId = useId();
@@ -206,6 +206,7 @@ const run = async (useAi: boolean) => {
     kept.value = draft.entries.map(key);
     skippedCount.value = draft.skipped.filter((skip) => skip.code !== 'slot_not_empty').length;
     track('fill_week_drafted', { entries: draft.entries.length, skipped: draft.skipped.length, ai: useAi });
+    if (useAi) void refreshUsage();
     step.value = draft.entries.length ? 'review' : 'nothing';
   } catch (error) {
     const e = error as { data?: { code?: string; data?: { code?: string } } };

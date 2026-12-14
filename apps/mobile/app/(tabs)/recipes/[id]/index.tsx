@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
+  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -328,6 +329,17 @@ export default function RecipeDetailScreen() {
 
             {recipe.description ? (
               <Text className="mb-4 text-ice/70">{recipe.description}</Text>
+            ) : null}
+
+            {recipe.source_url ? (
+              <Pressable
+                accessibilityRole="link"
+                className="mb-4 self-start"
+                onPress={() => void Linking.openURL(recipe.source_url!)}
+                testID="recipe-source-link"
+              >
+                <Text className="text-sm text-primary underline">{t('recipeDetail.sourceLink')}</Text>
+              </Pressable>
             ) : null}
 
             {recipe.portions ? (

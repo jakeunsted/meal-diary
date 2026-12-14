@@ -8,6 +8,23 @@ export { AI_FEATURES, isAiFeature } from './ai.ts';
 export type { AiErrorCode, AiFeature } from './ai.ts';
 export { FILL_WEEK_MIN_CANDIDATES, FILL_WEEK_SKIP_CODES } from './fillWeek.ts';
 export type { FillWeekDraft, FillWeekEntry, FillWeekRequest, FillWeekSkip, FillWeekSkipCode } from './fillWeek.ts';
+export {
+  SOCIAL_CAPTION_MAX_LENGTH,
+  SOCIAL_RECIPE_GAPS,
+  SOCIAL_RECIPE_WARNINGS,
+  classifySharedText,
+  isSocialHost,
+  isSocialStoryUrl,
+  socialRecipeGaps,
+} from './socialRecipeImport.ts';
+export type {
+  SocialRecipeDraft,
+  SocialRecipeDraftIngredient,
+  SocialRecipeDraftRequest,
+  SocialRecipeErrorCode,
+  SocialRecipeGap,
+  SocialRecipeWarning,
+} from './socialRecipeImport.ts';
 
 export { FEATURE_FLAGS } from './featureFlags.ts';
 export type { FeatureFlagKey } from './featureFlags.ts';
