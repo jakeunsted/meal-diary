@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifySharedText, isSocialHost, isSocialStoryUrl, socialRecipeGaps } from '../socialRecipeImport.ts';
+import { classifySharedText, isSocialHost, isSocialStoryUrl, socialRecipeGaps, trimEndChars } from '../socialRecipeImport.ts';
 
 describe('social recipe import helpers', () => {
   it('recognises Instagram and TikTok hosts only', () => {
@@ -27,5 +27,13 @@ describe('social recipe import helpers', () => {
       'name', 'ingredients', 'instructions', 'portions',
     ]);
     expect(socialRecipeGaps({ name: 'Pasta', instructions: 'Boil', portions: 2, ingredients: [{}] })).toEqual([]);
+  });
+
+  it('trims trailing characters in linear time', () => {
+    expect(trimEndChars('https://bbc.co.uk/recipe!?.', '.,;:!?')).toBe('https://bbc.co.uk/recipe');
+    expect(trimEndChars('...', '.')).toBe('');
+    const start = Date.now();
+    trimEndChars(`a${'!'.repeat(100_000)}b`, '!');
+    expect(Date.now() - start).toBeLessThan(100);
   });
 });

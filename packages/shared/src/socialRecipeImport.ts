@@ -54,7 +54,14 @@ const parseUrl = (value: string): URL | null => {
   }
 };
 
-const hostOf = (url: URL) => url.hostname.toLowerCase().replace(/\.+$/, '');
+/** Drops any of `chars` from the end. A loop, not a regex, so long runs stay linear. */
+export const trimEndChars = (value: string, chars: string): string => {
+  let end = value.length;
+  while (end > 0 && chars.includes(value[end - 1])) end -= 1;
+  return value.slice(0, end);
+};
+
+const hostOf = (url: URL) => trimEndChars(url.hostname.toLowerCase(), '.');
 
 /** instagram.com, tiktok.com and their subdomains (www, m, vm, vt). */
 export const isSocialHost = (value: string | URL): boolean => {

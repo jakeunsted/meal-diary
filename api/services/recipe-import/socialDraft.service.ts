@@ -1,5 +1,5 @@
 import { z } from 'zod/v4';
-import { isSocialHost, isSocialStoryUrl, socialRecipeGaps } from '@meal-diary/shared';
+import { isSocialHost, isSocialStoryUrl, socialRecipeGaps, trimEndChars } from '@meal-diary/shared';
 import type { SocialRecipeDraft, SocialRecipeWarning, SubscriptionPlan } from '@meal-diary/shared';
 import { generateStructured } from '../ai/client.ts';
 import { SocialRecipeDraftError } from './errors.ts';
@@ -135,7 +135,7 @@ const toDraft = (
 /** First http(s) link in a caption that isn't Instagram or TikTok: often "full recipe at …". */
 const recipeSiteLink = (caption: string): string | null => {
   for (const match of caption.matchAll(/https?:\/\/[^\s<>"')\]]+/gi)) {
-    const link = match[0].replace(/[.,;:!?]+$/, '');
+    const link = trimEndChars(match[0], '.,;:!?');
     if (!isSocialHost(link)) return link;
   }
   return null;

@@ -16,6 +16,7 @@ export {
   isSocialHost,
   isSocialStoryUrl,
   socialRecipeGaps,
+  trimEndChars,
 } from './socialRecipeImport.ts';
 export type {
   SocialRecipeDraft,
