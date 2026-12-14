@@ -92,11 +92,14 @@ function RootLayoutNav() {
   useRevenueCatIdentity();
 
   // A post shared from Instagram, TikTok or a browser opens recipe create, which reads it.
+  // iOS gets there through +native-intent; Android's SEND intent has no URL, so push here.
   // ponytail: signed-out shares land on login and are dropped; keep them across login if people ask.
   const { hasShareIntent } = useShareIntentContext();
   const pathname = usePathname();
   useEffect(() => {
-    if (hasShareIntent && pathname !== '/recipes/create') router.push('/recipes/create');
+    if (Platform.OS === 'android' && hasShareIntent && pathname !== '/recipes/create') {
+      router.push('/recipes/create');
+    }
   }, [hasShareIntent, pathname, router]);
 
   useEffect(() => {
