@@ -9,6 +9,9 @@ export type { AiErrorCode, AiFeature } from './ai.ts';
 export { FILL_WEEK_MIN_CANDIDATES, FILL_WEEK_SKIP_CODES } from './fillWeek.ts';
 export type { FillWeekDraft, FillWeekEntry, FillWeekRequest, FillWeekSkip, FillWeekSkipCode } from './fillWeek.ts';
 export {
+  PHOTO_RECIPE_LONG_EDGE,
+  PHOTO_RECIPE_MAX_BYTES,
+  PHOTO_RECIPE_MEDIA_TYPES,
   SOCIAL_CAPTION_MAX_LENGTH,
   SOCIAL_RECIPE_GAPS,
   SOCIAL_RECIPE_WARNINGS,
@@ -19,6 +22,9 @@ export {
   trimEndChars,
 } from './socialRecipeImport.ts';
 export type {
+  PhotoRecipeDraftRequest,
+  PhotoRecipeErrorCode,
+  PhotoRecipeMediaType,
   SocialRecipeDraft,
   SocialRecipeDraftIngredient,
   SocialRecipeDraftRequest,

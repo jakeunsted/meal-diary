@@ -95,3 +95,20 @@ export const socialRecipeGaps = (draft: {
   SOCIAL_RECIPE_GAPS.filter((gap) =>
     gap === 'ingredients' ? draft.ingredients.length === 0 : !draft[gap]
   );
+
+/** Photo import: one photo of a recipe page becomes a draft in the same shape as a social draft. */
+export const PHOTO_RECIPE_MAX_BYTES = 8 * 1024 * 1024;
+/** Clients downsize to this long edge before upload (the model sees no more detail above it). */
+export const PHOTO_RECIPE_LONG_EDGE = 1568;
+/** HEIC is converted to JPEG on the device while downsizing. */
+export const PHOTO_RECIPE_MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export type PhotoRecipeMediaType = (typeof PHOTO_RECIPE_MEDIA_TYPES)[number];
+
+export type PhotoRecipeErrorCode = 'photo_invalid' | 'photo_too_large';
+
+export interface PhotoRecipeDraftRequest {
+  family_group_id: number;
+  /** Base64 image bytes, no data: prefix. */
+  image: string;
+  media_type: PhotoRecipeMediaType;
+}

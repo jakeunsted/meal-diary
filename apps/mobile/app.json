@@ -84,7 +84,15 @@
           "skipOnConflict": true
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Meal Diary uses your photos when you import a recipe from a photo.",
+          "cameraPermission": "Meal Diary uses the camera when you take a photo of a recipe to import.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

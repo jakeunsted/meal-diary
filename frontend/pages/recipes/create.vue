@@ -155,7 +155,64 @@
         </div>
       </div>
 
-      <template v-else-if="creationMode === 'social' && socialDraft">
+      <div
+        v-else-if="creationMode === 'photo' && !socialDraft"
+        class="card bg-base-200 border border-base-300"
+        data-testid="photo-import-card"
+      >
+        <div class="card-body gap-4">
+          <div>
+            <h2 class="card-title">{{ $t('recipeImport.photoOptionTitle') }}</h2>
+            <p class="text-sm text-base-content/70">{{ $t('recipeImport.photoOptionDescription') }}</p>
+          </div>
+
+          <label class="form-control">
+            <span class="label">
+              <span class="label-text font-semibold">{{ $t('recipeImport.photo.photoLabel') }}</span>
+            </span>
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              class="file-input file-input-bordered w-full"
+              data-testid="photo-import-input"
+              :disabled="isDrafting"
+              @change="photoFile = ($event.target as HTMLInputElement).files?.[0] ?? null"
+            />
+            <span class="label">
+              <span class="label-text-alt text-base-content/70">{{ $t('recipeImport.photo.photoHint') }}</span>
+            </span>
+          </label>
+
+          <div v-if="socialError" class="alert alert-error" role="alert" data-testid="photo-import-error">
+            <span>{{ socialError }}</span>
+          </div>
+
+          <div v-if="isDrafting" class="alert alert-info" data-testid="photo-import-loading">
+            <span class="loading loading-spinner loading-sm"></span>
+            <span>{{ $t('recipeImport.photo.loadingTitle') }}</span>
+          </div>
+
+          <AiUsageNote feature="photo_recipe_import" />
+
+          <div class="flex justify-end gap-2">
+            <button class="btn btn-ghost" :disabled="isDrafting" @click="router.push('/recipes')">
+              {{ $t('Cancel') }}
+            </button>
+            <button
+              class="btn btn-primary"
+              data-testid="photo-import-preview-button"
+              :disabled="!photoFile || isDrafting"
+              @click="handlePreviewPhotoRecipe"
+            >
+              <span v-if="isDrafting" class="loading loading-spinner loading-sm"></span>
+              <span>{{ $t('recipeImport.photo.preview') }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <template v-else-if="(creationMode === 'social' || creationMode === 'photo') && socialDraft">
         <div
           v-if="socialDraft.missing.length || socialDraft.warnings.length"
           class="alert alert-warning items-start"
@@ -171,11 +228,11 @@
               </ul>
             </template>
             <p v-for="warning in socialDraft.warnings" :key="warning" class="text-sm">
-              {{ $t(`recipeImport.social.warnings.${warning}`) }}
+              {{ $t(`${draftCopy}.warnings.${warning}`) }}
             </p>
           </div>
         </div>
-        <p class="text-sm text-base-content/70">{{ $t('recipeImport.social.checkBeforeSaving') }}</p>
+        <p class="text-sm text-base-content/70">{{ $t(`${draftCopy}.checkBeforeSaving`) }}</p>
         <RecipeForm
           :initial-data="socialDraft"
           :submitLabel="$t('Create Recipe')"
@@ -194,8 +251,8 @@
           </template>
         </RecipeForm>
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <AiUsageNote feature="social_recipe_import" />
-          <AiReportLink feature="social_recipe_import" />
+          <AiUsageNote :feature="draftFeature" />
+          <AiReportLink :feature="draftFeature" />
         </div>
       </template>
 
@@ -263,6 +320,17 @@
               <div class="text-xs text-base-content/70">{{ $t('recipeImport.socialOptionDescription') }}</div>
             </div>
           </button>
+          <button
+            v-if="aiEnabled"
+            class="btn btn-outline justify-start h-auto py-4"
+            data-testid="recipe-create-method-photo"
+            @click="handleSelectCreationMode('photo')"
+          >
+            <div class="text-left">
+              <div class="font-semibold">{{ $t('recipeImport.photoOptionTitle') }}</div>
+              <div class="text-xs text-base-content/70">{{ $t('recipeImport.photoOptionDescription') }}</div>
+            </div>
+          </button>
         </div>
 
         <div class="modal-action">
@@ -299,6 +367,7 @@ import RecipeCategoryField from '~/components/recipe/RecipeCategoryField.vue';
 import { extractEntitlementError, extractErrorMessage } from '~/utils/httpError';
 import AiUsageNote from '~/components/ai/AiUsageNote.vue';
 import AiReportLink from '~/components/ai/AiReportLink.vue';
+import { downsizeImage } from '~/utils/downsizeImage';
 
 const router = useRouter();
 const recipeStore = useRecipeStore();
@@ -313,7 +382,7 @@ const canCreateRecipe = hasFeature('recipes');
 const { aiEnabled, ensureConsent, handleAiError, refreshUsage } = useSmartFeatures();
 const { api } = useApi();
 const categoryIds = ref<number[]>([]);
-type CreationMode = 'manual' | 'import' | 'social';
+type CreationMode = 'manual' | 'import' | 'social' | 'photo';
 const creationMode = ref<CreationMode | null>(null);
 const creationOptionsDialog = ref<HTMLDialogElement | null>(null);
 const importUrl = ref('');
@@ -482,6 +551,55 @@ const handlePreviewSocialRecipe = async () => {
   }
 };
 
+// ---- Photo import: same draft review and save as social ----
+const photoFile = ref<File | null>(null);
+const draftFeature = computed(() => (creationMode.value === 'photo' ? 'photo_recipe_import' : 'social_recipe_import'));
+const draftCopy = computed(() => (creationMode.value === 'photo' ? 'recipeImport.photo' : 'recipeImport.social'));
+
+const PHOTO_ERROR_KEYS: Record<string, string> = {
+  photo_invalid: 'recipeImport.photo.errors.invalid',
+  photo_too_large: 'recipeImport.photo.errors.tooLarge',
+  ai_refused: 'recipeImport.photo.errors.refused',
+  ai_unavailable: 'recipeImport.photo.errors.resting',
+};
+
+const handlePreviewPhotoRecipe = async () => {
+  const file = photoFile.value;
+  if (!file || !(await ensureConsent('photo_recipe_import'))) return;
+
+  socialError.value = '';
+  isDrafting.value = true;
+  try {
+    let photo: Awaited<ReturnType<typeof downsizeImage>>;
+    try {
+      photo = await downsizeImage(file);
+    } catch {
+      // The browser can't decode it (often HEIC outside Safari).
+      track('photo_recipe_import_failed', { reason: 'photo_invalid' });
+      socialError.value = t(PHOTO_ERROR_KEYS.photo_invalid);
+      return;
+    }
+    socialDraft.value = await api<SocialRecipeDraft>('/api/recipes/import-photo-draft', {
+      method: 'POST',
+      body: { family_group_id: userStore.user?.family_group_id, ...photo },
+      silent: true,
+      suppressPaywall: true,
+    });
+    categoryIds.value = [];
+    track('photo_recipe_drafted');
+    void refreshUsage();
+  } catch (error) {
+    const e = error as { data?: { code?: string; data?: { code?: string } } };
+    const code = e.data?.data?.code ?? e.data?.code;
+    const reason = code && PHOTO_ERROR_KEYS[code] ? code : await handleAiError('photo_recipe_import', error);
+    track('photo_recipe_import_failed', { reason: reason === 'ai_unavailable' ? 'unavailable' : reason });
+    if (reason === 'quota') return;
+    socialError.value = t(PHOTO_ERROR_KEYS[reason] ?? 'recipeImport.photo.errors.generic');
+  } finally {
+    isDrafting.value = false;
+  }
+};
+
 const handleCancelSocialDraft = () => {
   socialDraft.value = null;
   handleOpenCreationOptions();
@@ -501,7 +619,11 @@ const handleSaveSocialRecipe = async (formData) => {
         formData.name !== (draft.name ?? '') ||
         (formData.instructions ?? null) !== draft.instructions ||
         formData.ingredients.length !== draft.ingredients.length;
-      track('social_recipe_imported', { edited });
+      if (creationMode.value === 'photo') {
+        track('photo_recipe_imported', { missing_count: draft.missing.length, edited });
+      } else {
+        track('social_recipe_imported', { edited });
+      }
       router.push(`/recipes/${recipe.id}`);
     }
   } catch (error) {

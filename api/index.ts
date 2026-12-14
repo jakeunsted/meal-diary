@@ -68,6 +68,8 @@ if (process.env.NODE_ENV === 'development') {
 
 app.post('/billing/webhook', express.raw({ type: 'application/json' }), billingController.stripeWebhook);
 app.post('/billing/revenuecat-webhook', express.json(), billingController.revenueCatWebhook);
+// Photo drafts carry a base64 image (8 MB decoded); every other route keeps the 100 KB default.
+app.use('/recipes/import-photo-draft', express.json({ limit: '12mb' }));
 app.use(express.json());
 // Note on CSRF: this API does not use cookie-based authentication. All
 // state-changing routes are protected by the `authenticateToken` middleware,

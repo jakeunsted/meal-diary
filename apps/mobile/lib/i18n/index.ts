@@ -285,7 +285,7 @@ const resources = {
           creating: 'Creating your recipe...',
         },
         chooseMethodDescriptionSocial:
-          'Create it by hand, import it from a recipe website, or bring in an Instagram or TikTok caption.',
+          'Create it by hand, import it from a recipe website, or let Smart features read an Instagram or TikTok caption or a photo of a recipe.',
         socialOptionTitle: 'Import from Instagram or TikTok',
         socialOptionDescription:
           "Paste a public post link or the caption. You'll review it before it joins the family recipes.",
@@ -315,6 +315,30 @@ const resources = {
             refused: "We can't make a recipe from that caption. Try a different one or type the recipe.",
             resting: 'Smart features are resting. Try again later, or type the recipe.',
             generic: "Couldn't read that post. Paste the caption and try again.",
+          },
+        },
+        photoOptionTitle: 'Import from a photo',
+        photoOptionDescription:
+          "Take a photo of a cookbook page or recipe card. You'll review it before it joins the family recipes.",
+        photo: {
+          photoLabel: 'Photo of the recipe',
+          photoHint: "One recipe per photo, flat and in good light. The photo isn't kept.",
+          takePhoto: 'Take photo',
+          choosePhoto: 'Choose photo',
+          preview: 'Preview recipe',
+          loadingTitle: 'Reading the photo...',
+          checkBeforeSaving:
+            'This draft was made by Smart features from the photo. Handwriting is best effort, so check it before saving.',
+          warnings: {
+            multiple_recipes: 'This photo looks like more than one recipe. Only the first one is shown.',
+            not_a_recipe: "This doesn't look like a recipe. Try a different photo or type the rest.",
+          },
+          errors: {
+            invalid: "Couldn't open that photo. Try a different one.",
+            tooLarge: 'That photo is too large. Try a smaller one.',
+            refused: "We can't make a recipe from that photo. Try a different one or type the recipe.",
+            resting: 'Smart features are resting. Try again later, or type the recipe.',
+            generic: "Couldn't read that photo. Try again or type the recipe.",
           },
         },
       },

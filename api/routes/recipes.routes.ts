@@ -358,6 +358,52 @@ router.post(
 
 /**
  * @openapi
+ * /recipes/import-photo-draft:
+ *   post:
+ *     summary: Draft a recipe from one photo of a recipe page
+ *     description: The photo is held in memory for the call only and never stored. Saves nothing.
+ *     tags: [Recipes]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [family_group_id, image, media_type]
+ *             properties:
+ *               family_group_id: { type: integer }
+ *               image: { type: string, description: 'Base64 image, at most 8 MB decoded' }
+ *               media_type: { type: string, enum: [image/jpeg, image/png, image/webp] }
+ *     responses:
+ *       200:
+ *         description: The draft, with missing fields and warnings
+ *       400:
+ *         description: photo_invalid or photo_too_large
+ *       403:
+ *         description: ai_consent_required, or ENTITLEMENT_REQUIRED (monthly quota used)
+ *       422:
+ *         description: ai_refused
+ *       502:
+ *         description: ai_invalid_output
+ *       503:
+ *         description: ai_unavailable
+ */
+router.post(
+  '/import-photo-draft',
+  authenticateToken,
+  aiDraftLimiter,
+  requireAi('photo_recipe_import'),
+  async (req, res, next) => {
+    try {
+      await recipeController.draftRecipeFromPhoto(req, res);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @openapi
  * /recipes/{id}:
  *   put:
  *     summary: Update a recipe
