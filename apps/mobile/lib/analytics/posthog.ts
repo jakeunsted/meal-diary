@@ -55,6 +55,7 @@ export const posthogClient: PostHog | null = env.posthogKey
 
 let captureAllowed = false;
 let lastChoice: AnalyticsConsentChoice = null;
+let analyticsUser: User | null = null;
 let captureQueue: Promise<void> = Promise.resolve();
 
 function enqueueCaptureChange(task: () => Promise<void>): Promise<void> {
@@ -81,6 +82,8 @@ async function applyCaptureChoice(choice: AnalyticsConsentChoice): Promise<void>
   }
 
   await posthogClient.optIn();
+  // Consent now allows person properties for the already-identified user.
+  if (analyticsUser) identifyUser(analyticsUser);
 }
 
 if (posthogClient) {
@@ -98,6 +101,8 @@ export function revokeAnalyticsCapture(): Promise<void> {
       await Promise.resolve(posthogClient.reset());
     }
     await applyCaptureChoice('denied');
+    // Keep person-targeted flags working; the reset dropped the email and name.
+    if (analyticsUser) identifyUser(analyticsUser);
   });
 }
 
@@ -113,8 +118,18 @@ export function setAnalyticsFamilyGroup(familyGroupId: number | null | undefined
   }
 }
 
+/**
+ * Flags target people by user id, so identify even while capture is off, as the web app does.
+ * Opted out, the SDK sends no $identify event, only the flags request. Email and name go once
+ * capture is allowed.
+ */
 export function identifyUser(user: User): void {
-  if (!posthogClient || !user?.id || !captureAllowed) {
+  if (!posthogClient || !user?.id) {
+    return;
+  }
+  analyticsUser = user;
+  if (!captureAllowed) {
+    posthogClient.identify(String(user.id));
     return;
   }
   setAnalyticsFamilyGroup(user.family_group_id);
@@ -130,6 +145,7 @@ export function identifyUser(user: User): void {
 }
 
 export function resetAnalytics(): void {
+  analyticsUser = null;
   if (!posthogClient) {
     return;
   }

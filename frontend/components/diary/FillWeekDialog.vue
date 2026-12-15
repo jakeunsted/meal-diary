@@ -211,14 +211,17 @@ const run = async (useAi: boolean) => {
   } catch (error) {
     const e = error as { data?: { code?: string; data?: { code?: string } } };
     if (getHttpStatusCode(error) === 422 && (e.data?.data?.code ?? e.data?.code) === 'not_enough_recipes') {
+      track('fill_week_failed', { reason: 'not_enough_recipes', ai: useAi });
       step.value = 'notEnough';
       return;
     }
     if (!useAi) {
+      track('fill_week_failed', { reason: 'error', ai: false });
       step.value = 'error';
       return;
     }
     const code = await handleAiError('fill_my_week', error);
+    track('fill_week_failed', { reason: code === 'ai_unavailable' ? 'unavailable' : code, ai: true });
     if (code === 'quota') {
       close();
     } else {

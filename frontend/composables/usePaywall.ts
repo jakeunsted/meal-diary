@@ -20,7 +20,10 @@ export const usePaywall = () => {
     ownerDisplayName: null,
   });
 
+  const { track } = useAnalytics();
+
   const openPaywall = (feature: EntitlementFeature) => {
+    track('paywall_viewed', { feature });
     activeFeature.value = feature;
   };
 

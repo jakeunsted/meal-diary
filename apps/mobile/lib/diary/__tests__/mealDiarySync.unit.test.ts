@@ -25,6 +25,7 @@ const storage = vi.hoisted(() => {
   };
 });
 
+vi.mock('@/lib/analytics/posthog', () => ({ captureEvent: vi.fn() }));
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: storage,
 }));

@@ -122,14 +122,17 @@ export function FillWeekModal({ visible, familyGroupId, weekKey, weeklyMeals, pl
       setStep(draft.entries.length ? 'review' : 'nothing');
     } catch (error) {
       if (error instanceof ApiError && error.code === 'not_enough_recipes') {
+        captureEvent('fill_week_failed', { reason: 'not_enough_recipes', ai: useAi });
         setStep('notEnough');
         return;
       }
       if (!useAi) {
+        captureEvent('fill_week_failed', { reason: 'error', ai: false });
         setStep('error');
         return;
       }
       const code = await handleAiError('fill_my_week', error, plan);
+      captureEvent('fill_week_failed', { reason: code === 'ai_unavailable' ? 'unavailable' : code, ai: true });
       if (code === 'quota') onClose();
       else setStep(code === 'ai_unavailable' ? 'resting' : 'error');
     }
