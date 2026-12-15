@@ -297,6 +297,7 @@ export const useRecipeStore = defineStore('recipe', {
       category_ids?: number[];
       allergens?: UkAllergen[];
       diets?: Diet[];
+      source_url?: string | null;
     }) {
       const userStore = useUserStore();
       if (!userStore.user?.family_group_id) return;

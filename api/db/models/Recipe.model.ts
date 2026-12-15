@@ -17,11 +17,13 @@ export interface RecipeAttributes {
   diets: Diet[];
   // Null until someone saves the tags (even as []), so "no tags" and "not checked" differ
   dietary_reviewed_at: Date | null;
+  // The post or page a recipe was imported from. Set on create only.
+  source_url?: string | null;
   created_at?: Date;
   updated_at?: Date;
 }
 
-interface RecipeCreationAttributes extends Optional<RecipeAttributes, 'id' | 'description' | 'instructions' | 'portions' | 'allergens' | 'diets' | 'dietary_reviewed_at' | 'created_at' | 'updated_at'> {}
+interface RecipeCreationAttributes extends Optional<RecipeAttributes, 'id' | 'description' | 'instructions' | 'portions' | 'allergens' | 'diets' | 'dietary_reviewed_at' | 'source_url' | 'created_at' | 'updated_at'> {}
 
 class Recipe extends Model<RecipeAttributes, RecipeCreationAttributes> {}
 
@@ -69,6 +71,10 @@ Recipe.init(
     // Leave out defaultValue: null, it can make sync({ alter: true }) emit invalid SQL
     dietary_reviewed_at: {
       type: DataTypes.DATE,
+      allowNull: true,
+    },
+    source_url: {
+      type: DataTypes.STRING(2048),
       allowNull: true,
     },
     created_at: {

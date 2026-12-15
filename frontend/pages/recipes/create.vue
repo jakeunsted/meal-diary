@@ -9,6 +9,8 @@
 
     <h1 class="text-2xl font-bold mb-4">{{ $t('New Recipe') }}</h1>
 
+    <!-- Entitlements load in the browser, so render this part there too (avoids a hydration mismatch) -->
+    <ClientOnly>
     <div
       v-if="!canCreateRecipe"
       class="alert alert-warning mb-4"
@@ -86,6 +88,117 @@
         </div>
       </div>
 
+      <div
+        v-else-if="creationMode === 'social' && !socialDraft"
+        class="card bg-base-200 border border-base-300"
+        data-testid="social-import-card"
+      >
+        <div class="card-body gap-4">
+          <div>
+            <h2 class="card-title">{{ $t('recipeImport.socialOptionTitle') }}</h2>
+            <p class="text-sm text-base-content/70">{{ $t('recipeImport.socialOptionDescription') }}</p>
+          </div>
+
+          <label class="form-control">
+            <span class="label">
+              <span class="label-text font-semibold">{{ $t('recipeImport.social.urlLabel') }}</span>
+            </span>
+            <input
+              v-model="socialUrl"
+              type="url"
+              class="input input-bordered w-full"
+              data-testid="social-import-url-input"
+              :placeholder="$t('recipeImport.social.urlPlaceholder')"
+              :disabled="isDrafting"
+            />
+          </label>
+
+          <label class="form-control">
+            <span class="label">
+              <span class="label-text font-semibold">{{ $t('recipeImport.social.captionLabel') }}</span>
+            </span>
+            <textarea
+              v-model="socialCaption"
+              class="textarea textarea-bordered w-full min-h-32"
+              data-testid="social-import-caption-input"
+              :placeholder="$t('recipeImport.social.captionPlaceholder')"
+              :maxlength="SOCIAL_CAPTION_MAX_LENGTH"
+              :disabled="isDrafting || !!socialUrl.trim()"
+            ></textarea>
+          </label>
+
+          <div v-if="socialError" class="alert alert-error" role="alert" data-testid="social-import-error">
+            <span>{{ socialError }}</span>
+          </div>
+
+          <div v-if="isDrafting" class="alert alert-info" data-testid="social-import-loading">
+            <span class="loading loading-spinner loading-sm"></span>
+            <span>{{ $t('recipeImport.social.loadingTitle') }}</span>
+          </div>
+
+          <AiUsageNote feature="social_recipe_import" />
+
+          <div class="flex justify-end gap-2">
+            <button class="btn btn-ghost" :disabled="isDrafting" @click="router.push('/recipes')">
+              {{ $t('Cancel') }}
+            </button>
+            <button
+              class="btn btn-primary"
+              data-testid="social-import-preview-button"
+              :disabled="!canPreviewSocial || isDrafting"
+              @click="handlePreviewSocialRecipe"
+            >
+              <span v-if="isDrafting" class="loading loading-spinner loading-sm"></span>
+              <span>{{ $t('recipeImport.social.preview') }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <template v-else-if="creationMode === 'social' && socialDraft">
+        <div
+          v-if="socialDraft.missing.length || socialDraft.warnings.length"
+          class="alert alert-warning items-start"
+          data-testid="social-import-review"
+        >
+          <div class="space-y-1">
+            <template v-if="socialDraft.missing.length">
+              <div class="font-semibold">{{ $t('recipeImport.social.missingTitle') }}</div>
+              <ul class="list-disc ml-5 text-sm">
+                <li v-for="gap in socialDraft.missing" :key="gap" :data-testid="`social-import-missing-${gap}`">
+                  {{ $t(`recipeImport.social.missing.${gap}`) }}
+                </li>
+              </ul>
+            </template>
+            <p v-for="warning in socialDraft.warnings" :key="warning" class="text-sm">
+              {{ $t(`recipeImport.social.warnings.${warning}`) }}
+            </p>
+          </div>
+        </div>
+        <p class="text-sm text-base-content/70">{{ $t('recipeImport.social.checkBeforeSaving') }}</p>
+        <RecipeForm
+          :initial-data="socialDraft"
+          :submitLabel="$t('Create Recipe')"
+          :isLoading="recipeStore.loading"
+          :show-dietary="allergenTagsEnabled"
+          :suggest-dietary="true"
+          @submit="handleSaveSocialRecipe"
+          @cancel="handleCancelSocialDraft"
+        >
+          <template #categories>
+            <RecipeCategoryField
+              v-model="categoryIds"
+              :visible-categories="recipeStore.categories"
+              :assigned-categories="[]"
+            />
+          </template>
+        </RecipeForm>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <AiUsageNote feature="social_recipe_import" />
+          <AiReportLink feature="social_recipe_import" />
+        </div>
+      </template>
+
       <RecipeForm
         v-else-if="creationMode === 'manual'"
         :submitLabel="$t('Create Recipe')"
@@ -104,6 +217,7 @@
         </template>
       </RecipeForm>
     </div>
+    </ClientOnly>
 
     <dialog
       ref="creationOptionsDialog"
@@ -113,7 +227,9 @@
     >
       <div class="modal-box space-y-4">
         <h2 class="text-xl font-semibold">{{ $t('recipeImport.chooseMethodTitle') }}</h2>
-        <p class="text-sm text-base-content/70">{{ $t('recipeImport.chooseMethodDescription') }}</p>
+        <p class="text-sm text-base-content/70">
+          {{ $t(aiEnabled ? 'recipeImport.chooseMethodDescriptionSocial' : 'recipeImport.chooseMethodDescription') }}
+        </p>
 
         <div class="grid gap-3">
           <button
@@ -134,6 +250,17 @@
             <div class="text-left">
               <div class="font-semibold">{{ $t('recipeImport.importOptionTitle') }}</div>
               <div class="text-xs text-base-content/70">{{ $t('recipeImport.importOptionDescription') }}</div>
+            </div>
+          </button>
+          <button
+            v-if="aiEnabled"
+            class="btn btn-outline justify-start h-auto py-4"
+            data-testid="recipe-create-method-social"
+            @click="handleSelectCreationMode('social')"
+          >
+            <div class="text-left">
+              <div class="font-semibold">{{ $t('recipeImport.socialOptionTitle') }}</div>
+              <div class="text-xs text-base-content/70">{{ $t('recipeImport.socialOptionDescription') }}</div>
             </div>
           </button>
         </div>
@@ -158,12 +285,20 @@ definePageMeta({
   middleware: 'auth'
 });
 
-import { FEATURE_FLAGS, recipeTagsSavedProperties } from '@meal-diary/shared';
+import {
+  FEATURE_FLAGS,
+  SOCIAL_CAPTION_MAX_LENGTH,
+  classifySharedText,
+  recipeTagsSavedProperties,
+  type SocialRecipeDraft,
+} from '@meal-diary/shared';
 import { useRecipeStore } from '~/stores/recipe';
 import { useUserStore } from '~/stores/user';
 import RecipeForm from '~/components/recipe/RecipeForm.vue';
 import RecipeCategoryField from '~/components/recipe/RecipeCategoryField.vue';
 import { extractEntitlementError, extractErrorMessage } from '~/utils/httpError';
+import AiUsageNote from '~/components/ai/AiUsageNote.vue';
+import AiReportLink from '~/components/ai/AiReportLink.vue';
 
 const router = useRouter();
 const recipeStore = useRecipeStore();
@@ -175,8 +310,11 @@ const { openPaywall } = usePaywall();
 const { enabled: allergenTagsEnabled } = useFeatureFlag(FEATURE_FLAGS.allergenTags);
 
 const canCreateRecipe = hasFeature('recipes');
+const { aiEnabled, ensureConsent, handleAiError, refreshUsage } = useSmartFeatures();
+const { api } = useApi();
 const categoryIds = ref<number[]>([]);
-const creationMode = ref<'manual' | 'import' | null>(null);
+type CreationMode = 'manual' | 'import' | 'social';
+const creationMode = ref<CreationMode | null>(null);
 const creationOptionsDialog = ref<HTMLDialogElement | null>(null);
 const importUrl = ref('');
 const importError = ref('');
@@ -216,9 +354,10 @@ const handleOpenCreationOptions = async () => {
   creationOptionsDialog.value?.showModal();
 };
 
-const handleSelectCreationMode = (mode: 'manual' | 'import') => {
+const handleSelectCreationMode = (mode: CreationMode) => {
   creationMode.value = mode;
   importError.value = '';
+  socialError.value = '';
   creationOptionsDialog.value?.close();
 };
 
@@ -288,6 +427,89 @@ const handleImportRecipe = async () => {
   } finally {
     isImporting.value = false;
     clearImportProgress();
+  }
+};
+
+// ---- Instagram / TikTok import: draft first, save through the normal create ----
+const socialUrl = ref('');
+const socialCaption = ref('');
+const socialError = ref('');
+const isDrafting = ref(false);
+const socialDraft = ref<SocialRecipeDraft | null>(null);
+const socialSource = ref<'paste' | 'share'>('paste');
+
+// A link in the link field is always sent as `url`; a lone post link pasted as the caption is too.
+const socialPayload = computed(() =>
+  socialUrl.value.trim() ? { url: socialUrl.value.trim() } : classifySharedText(socialCaption.value)
+);
+const canPreviewSocial = computed(() => !!socialPayload.value);
+
+const SOCIAL_ERROR_KEYS: Record<string, string> = {
+  social_post_unavailable: 'recipeImport.social.errors.unavailable',
+  social_caption_missing: 'recipeImport.social.errors.noCaption',
+  not_a_social_post: 'recipeImport.social.errors.notSocial',
+  social_caption_too_long: 'recipeImport.social.errors.tooLong',
+  ai_refused: 'recipeImport.social.errors.refused',
+  ai_unavailable: 'recipeImport.social.errors.resting',
+};
+
+const handlePreviewSocialRecipe = async () => {
+  const payload = socialPayload.value;
+  if (!payload || !(await ensureConsent('social_recipe_import'))) return;
+
+  socialError.value = '';
+  isDrafting.value = true;
+  try {
+    socialDraft.value = await api<SocialRecipeDraft>('/api/recipes/import-social-draft', {
+      method: 'POST',
+      body: { family_group_id: userStore.user?.family_group_id, ...payload },
+      silent: true,
+      suppressPaywall: true,
+    });
+    categoryIds.value = [];
+    track('social_recipe_drafted', { source: socialSource.value });
+    void refreshUsage();
+  } catch (error) {
+    const e = error as { data?: { code?: string; data?: { code?: string } } };
+    const code = e.data?.data?.code ?? e.data?.code;
+    // ponytail: a 400 "Invalid recipe URL" (private host, bad link) reads as "not a post".
+    const reason = code && SOCIAL_ERROR_KEYS[code] ? code : await handleAiError('social_recipe_import', error);
+    track('social_recipe_import_failed', { reason: reason === 'ai_unavailable' ? 'unavailable' : reason });
+    if (reason === 'quota') return;
+    socialError.value = t(SOCIAL_ERROR_KEYS[reason] ?? 'recipeImport.social.errors.generic');
+  } finally {
+    isDrafting.value = false;
+  }
+};
+
+const handleCancelSocialDraft = () => {
+  socialDraft.value = null;
+  handleOpenCreationOptions();
+};
+
+const handleSaveSocialRecipe = async (formData) => {
+  const draft = socialDraft.value;
+  if (!draft) return;
+  try {
+    const recipe = await recipeStore.createRecipe({
+      ...formData,
+      category_ids: categoryIds.value,
+      source_url: draft.source_url,
+    });
+    if (recipe) {
+      const edited =
+        formData.name !== (draft.name ?? '') ||
+        (formData.instructions ?? null) !== draft.instructions ||
+        formData.ingredients.length !== draft.ingredients.length;
+      track('social_recipe_imported', { edited });
+      router.push(`/recipes/${recipe.id}`);
+    }
+  } catch (error) {
+    if (extractEntitlementError(error)?.feature === 'recipes') {
+      openPaywall('recipes');
+      return;
+    }
+    console.error('Error saving social recipe:', error);
   }
 };
 

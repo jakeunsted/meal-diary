@@ -71,6 +71,11 @@ export async function disableSmartFeatures(): Promise<void> {
   captureEvent('ai_features_disabled');
 }
 
+/** Call after a successful AI draft so "N left this month" counts it. */
+export function refreshAiUsage() {
+  void queryClient.invalidateQueries({ queryKey: entitlementKeys.all });
+}
+
 /** Maps a failed draft request to a code, updates shared state, and sends the matching event. */
 export async function handleAiError(
   feature: AiFeature,

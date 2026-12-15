@@ -23,6 +23,7 @@ const mapImportedRecipeToCreatePayload = (
     quantity: ingredient.quantity ?? undefined,
     unit: ingredient.unit ?? undefined,
   })),
+  source_url: input.url.trim(),
 });
 
 export const importRecipeFromUrl = async (input: ImportRecipeFromUrlInput) => {

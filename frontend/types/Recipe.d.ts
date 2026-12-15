@@ -31,6 +31,7 @@ export interface Recipe {
   diets?: Diet[];
   /** Null or missing means the tags have never been checked. */
   dietary_reviewed_at?: string | null;
+  source_url?: string | null;
   created_at?: string;
   updated_at?: string;
 }

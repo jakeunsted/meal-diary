@@ -5,6 +5,10 @@ vi.mock('../../services/recipe-import/import.service.ts', () => ({
   importRecipeFromUrl: vi.fn(),
 }));
 
+vi.mock('../../services/recipe-import/socialDraft.service.ts', () => ({
+  draftSocialRecipe: vi.fn(),
+}));
+
 vi.mock('../../services/recipe.service.ts', async (importOriginal) => ({
   RecipeDietaryValidationError: (await importOriginal<typeof import('../../services/recipe.service.ts')>())
     .RecipeDietaryValidationError,
@@ -38,6 +42,7 @@ import { applyRecipeSync } from '../../services/recipeSync.service.ts';
 import {
   createRecipe,
   deleteRecipe,
+  draftSocialRecipeFromPost,
   getRecipeById,
   getRecipes,
   importRecipeFromUrl,
@@ -47,8 +52,11 @@ import {
 import {
   InvalidRecipeImportUrlError,
   RecipeImportParseError,
+  SocialRecipeDraftError,
   UnsupportedRecipeImportSiteError,
 } from '../../services/recipe-import/errors.ts';
+import { draftSocialRecipe } from '../../services/recipe-import/socialDraft.service.ts';
+import { AiError } from '../../services/ai/errors.ts';
 
 const mockRequest = (body: Record<string, unknown>, familyGroupId = 10, userId = 5) =>
   ({
@@ -292,6 +300,17 @@ describe('recipe.controller recipes', () => {
     expect(forbidden.status).toHaveBeenCalledWith(403);
   });
 
+  it('keeps an http(s) source_url on create and drops anything else', async () => {
+    vi.mocked(EntitlementsService.assertCanCreateRecipe).mockResolvedValue({} as never);
+    vi.mocked(recipeService.createRecipe).mockResolvedValue({ id: 7 } as never);
+
+    await createRecipe(request({}, { family_group_id: '10', name: 'Pasta', source_url: 'https://www.instagram.com/p/a/' }), mockResponse());
+    await createRecipe(request({}, { family_group_id: '10', name: 'Pasta', source_url: 'javascript:alert(1)' }), mockResponse());
+
+    expect(vi.mocked(recipeService.createRecipe).mock.calls[0][0].source_url).toBe('https://www.instagram.com/p/a/');
+    expect(vi.mocked(recipeService.createRecipe).mock.calls[1][0].source_url).toBeNull();
+  });
+
   it('creates, updates, and deletes a recipe in the signed-in family', async () => {
     vi.mocked(EntitlementsService.assertCanCreateRecipe).mockResolvedValue({} as never);
     vi.mocked(recipeService.createRecipe).mockResolvedValue({ id: 7 } as never);
@@ -405,5 +424,65 @@ describe('recipe.controller recipes', () => {
       expect(res.status).toHaveBeenCalledWith(400);
       expect(res.json).toHaveBeenCalledWith({ message: 'Invalid recipe sync payload' });
     });
+  });
+});
+
+describe('recipe.controller draftSocialRecipeFromPost', () => {
+  const draftRequest = (body: Record<string, unknown>) =>
+    Object.assign(mockRequest(body), { entitlements: { plan: 'premium' } }) as Request;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('returns 200 with the draft and saves nothing', async () => {
+    vi.mocked(draftSocialRecipe).mockResolvedValue({ name: 'Pasta' } as never);
+    const res = mockResponse();
+
+    await draftSocialRecipeFromPost(draftRequest({ family_group_id: 10, caption: 'Pasta' }), res);
+
+    expect(draftSocialRecipe).toHaveBeenCalledWith({
+      url: undefined,
+      caption: 'Pasta',
+      plan: 'premium',
+      familyGroupId: 10,
+      userId: 5,
+    });
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(recipeService.createRecipe).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ family_group_id: 10 }],
+    [{ family_group_id: 10, url: 'https://www.instagram.com/p/a/', caption: 'Pasta' }],
+    [{ caption: 'Pasta' }],
+  ])('returns 400 unless exactly one of url or caption is sent (%o)', async (body) => {
+    const res = mockResponse();
+    await draftSocialRecipeFromPost(draftRequest(body), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(draftSocialRecipe).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 social_caption_too_long over 8,000 characters', async () => {
+    const res = mockResponse();
+    await draftSocialRecipeFromPost(draftRequest({ family_group_id: 10, caption: 'x'.repeat(8001) }), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ code: 'social_caption_too_long' }));
+  });
+
+  it('maps draft errors to 400, 422 and the AI codes', async () => {
+    const cases: [Error, number, string | undefined][] = [
+      [new InvalidRecipeImportUrlError(), 400, undefined],
+      [new SocialRecipeDraftError('not_a_social_post'), 422, 'not_a_social_post'],
+      [new SocialRecipeDraftError('social_caption_missing'), 422, 'social_caption_missing'],
+      [new AiError('ai_refused'), 422, 'ai_refused'],
+    ];
+    for (const [error, status, code] of cases) {
+      vi.mocked(draftSocialRecipe).mockRejectedValueOnce(error);
+      const res = mockResponse();
+      await draftSocialRecipeFromPost(draftRequest({ family_group_id: 10, url: 'https://www.instagram.com/p/a/' }), res);
+      expect(res.status).toHaveBeenCalledWith(status);
+      if (code) expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ code }));
+    }
   });
 });

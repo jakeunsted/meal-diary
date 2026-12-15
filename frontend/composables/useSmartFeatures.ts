@@ -90,6 +90,9 @@ export const useSmartFeatures = () => {
     return 'network';
   };
 
+  /** Call after a successful AI draft so "N left this month" counts it. */
+  const refreshUsage = () => refreshEntitlements(true);
+
   const reportDraft = (feature: AiFeature, reason: AiDraftReportReason) => {
     track('ai_draft_reported', { feature, reason });
   };
@@ -104,6 +107,7 @@ export const useSmartFeatures = () => {
     answerConsent,
     disable,
     handleAiError,
+    refreshUsage,
     reportDraft,
   };
 };

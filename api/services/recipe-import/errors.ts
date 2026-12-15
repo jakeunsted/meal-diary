@@ -18,3 +18,11 @@ export class UnsupportedRecipeImportSiteError extends RecipeImportParseError {
     this.name = 'UnsupportedRecipeImportSiteError';
   }
 }
+
+/** 422 from the social draft route; `code` is a SocialRecipeErrorCode. */
+export class SocialRecipeDraftError extends Error {
+  constructor(public readonly code: 'not_a_social_post' | 'social_post_unavailable' | 'social_caption_missing') {
+    super(code);
+    this.name = 'SocialRecipeDraftError';
+  }
+}
