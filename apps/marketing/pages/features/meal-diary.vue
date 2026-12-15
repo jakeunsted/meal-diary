@@ -20,6 +20,7 @@ const points = computed(() => [
   t('features.diary.points.one'),
   t('features.diary.points.two'),
   t('features.diary.points.three'),
+  t('features.diary.points.four'),
 ]);
 
 const handleOpenApp = () => {

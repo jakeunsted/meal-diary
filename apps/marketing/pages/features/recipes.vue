@@ -20,6 +20,7 @@ const points = computed(() => [
   t('features.recipes.points.one'),
   t('features.recipes.points.two'),
   t('features.recipes.points.three'),
+  t('features.recipes.points.four'),
 ]);
 
 const handleOpenApp = () => {
