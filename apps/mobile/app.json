@@ -76,6 +76,7 @@
         }
       ],
       "./plugins/withR8Optimize",
+      "./plugins/withReleaseSigning",
       [
         "posthog-react-native/expo",
         {

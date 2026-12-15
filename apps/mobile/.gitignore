@@ -46,3 +46,6 @@ yarn-error.*
 /android
 
 *.keystore
+
+# Play upload key and its passwords (see plugins/withReleaseSigning.js)
+/credentials
