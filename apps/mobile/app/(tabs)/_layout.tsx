@@ -9,6 +9,7 @@ import { tabConfig } from '@/components/navigation/tabConfig';
 import { ProductTourOverlay } from '@/components/onboarding/ProductTourOverlay';
 import { CustomMealNamesLapseModal } from '@/components/subscription/CustomMealNamesLapseModal';
 import { PaywallModal } from '@/components/subscription/PaywallModal';
+import { SmartFeaturesSheet } from '@/components/ai/SmartFeaturesSheet';
 import { useAuthStore } from '@/lib/auth/authStore';
 import { hasFamilyGroup } from '@/lib/auth/helpers';
 
@@ -61,6 +62,7 @@ export default function TabLayout() {
         ))}
       </Tabs>
       <PaywallModal />
+      <SmartFeaturesSheet />
       <CustomMealNamesLapseModal
         dismissedThisVisit={customMealNamesLapseDismissed}
         onDismissVisit={() => setCustomMealNamesLapseDismissed(true)}
