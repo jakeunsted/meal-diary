@@ -23,6 +23,7 @@ ENV NUXT_PUBLIC_APP_URL=${APP_URL}
 
 COPY scripts/docker-install-marketing.sh scripts/
 COPY scripts/install-marketing-native-deps.sh scripts/
+COPY scripts/install-platform-native-bindings.mjs scripts/
 COPY scripts/linux-platform.sh scripts/
 
 RUN sh scripts/docker-install-marketing.sh

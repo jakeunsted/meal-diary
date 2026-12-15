@@ -5,6 +5,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/marketing/package.json apps/marketing/
 COPY scripts/docker-install-marketing.sh scripts/
+COPY scripts/install-marketing-native-deps.sh scripts/
+COPY scripts/install-platform-native-bindings.mjs scripts/
 COPY scripts/linux-platform.sh scripts/
 
 RUN sh scripts/docker-install-marketing.sh
