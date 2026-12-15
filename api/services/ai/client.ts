@@ -77,6 +77,7 @@ const trackGeneration = (props: {
     feature: props.feature,
     plan: props.plan,
     outcome: props.outcome,
+    environment: process.env.NODE_ENV,
   }).catch(() => {
     /* best-effort */
   });
