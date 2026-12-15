@@ -97,6 +97,7 @@ describe('generateStructured', () => {
       $ai_is_error: false,
       feature: 'social_recipe_import',
       outcome: 'ok',
+      environment: 'test',
     });
     expect(props).not.toHaveProperty('$ai_input');
     expect(props).not.toHaveProperty('$ai_output_choices');
