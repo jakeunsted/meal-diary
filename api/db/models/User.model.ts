@@ -15,6 +15,8 @@ export interface UserAttributes {
   family_group_id?: number | null;
   avatar_url?: string;
   terms_accepted_at?: Date;
+  /** When the user allowed smart features (AI). Null means not allowed; draft routes return 403 ai_consent_required. */
+  ai_consent_at?: Date | null;
   created_at?: Date;
   updated_at?: Date;
 }
@@ -71,6 +73,10 @@ User.init(
       allowNull: true,
     },
     terms_accepted_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+    ai_consent_at: {
       type: DataTypes.DATE,
       allowNull: true,
     },

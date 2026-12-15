@@ -23,6 +23,7 @@ import { errorTrackingMiddleware } from './middleware/errorTracking.middleware.t
 import { errorHandlerMiddleware } from './middleware/errorHandler.middleware.ts';
 import { serverErrorLogMiddleware } from './middleware/serverErrorLog.middleware.ts';
 import { startSlowQuerySchedule } from './services/slowQuerySchedule.ts';
+import { startAiUsageRetentionSchedule } from './services/ai/usageRetention.ts';
 import { sendSlowQueryWebhookTest } from './services/slowQueryReportRunner.ts';
 
 const __dirname = path.resolve('./api');
@@ -166,6 +167,7 @@ app.use(errorHandlerMiddleware);
     }
 
     startSlowQuerySchedule();
+    startAiUsageRetentionSchedule();
 
     // Start the server
     app.listen(PORT, () => {

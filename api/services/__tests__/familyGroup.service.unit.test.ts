@@ -13,6 +13,7 @@ import {
   RecipeIngredient,
   Subscription,
   FamilyMember,
+  AiUsage,
 } from '../../db/models/associations.ts';
 import {
   leaveFamilyGroup,
@@ -161,6 +162,7 @@ describe('deleteFamilyGroup', () => {
       ingredients: vi.spyOn(RecipeIngredient, 'destroy').mockResolvedValue(0),
       recipes: vi.spyOn(Recipe, 'destroy').mockResolvedValue(0),
       subscriptions: vi.spyOn(Subscription, 'destroy').mockResolvedValue(0),
+      aiUsage: vi.spyOn(AiUsage, 'destroy').mockResolvedValue(0),
       profiles: vi.spyOn(FamilyMember, 'destroy').mockResolvedValue(0),
       unlink: vi.spyOn(User, 'update').mockResolvedValue([1]),
       group: vi.spyOn(FamilyGroup, 'destroy').mockResolvedValue(1),

@@ -265,6 +265,38 @@ router.post('/me/email-change/confirm', authenticateToken, passwordResetLimiter,
   }
 });
 
+/**
+ * @openapi
+ * /users/me/ai-consent:
+ *   put:
+ *     summary: Allow or stop smart features (AI) for the authenticated user
+ *     tags: [Users]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [allowed]
+ *             properties:
+ *               allowed:
+ *                 type: boolean
+ *     responses:
+ *       200:
+ *         description: Updated; ai_consent_at is null when stopped
+ *       400:
+ *         description: allowed must be a boolean
+ *       401:
+ *         description: Unauthorized
+ */
+router.put('/me/ai-consent', authenticateToken, async (req, res, next) => {
+  try {
+    await userController.setOwnAiConsent(req, res);
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get('/me/export', authenticateToken, async (req, res, next) => {
   try {
     await userController.exportOwnData(req, res);

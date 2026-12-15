@@ -1,4 +1,5 @@
 import type {
+  AiFeature,
   EntitlementFeature,
   SubscriptionPlan,
   SubscriptionStatus,
@@ -49,6 +50,7 @@ export interface PlanLimits {
   canAddRecipeToShoppingList: boolean;
   canCustomizeMealSlots: boolean;
   canUseCustomRecipeCategories: boolean;
+  aiMonthlyQuota: Record<AiFeature, number>;
 }
 
 export interface ResolvedEntitlements {
@@ -60,6 +62,7 @@ export interface ResolvedEntitlements {
   usage: {
     familyMemberCount: number;
     recipeCount: number;
+    aiRemaining: Record<AiFeature, number>;
   };
   trial?: {
     endsAt: string;

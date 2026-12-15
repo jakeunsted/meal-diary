@@ -241,3 +241,23 @@ export const confirmOwnEmailChange = async (req: Request, res: Response) => {
     return res.status(500).json({ message: 'Failed to update email' });
   }
 };
+
+// Allow or stop smart features (AI) for the authenticated user
+export const setOwnAiConsent = async (req: Request, res: Response) => {
+  const { allowed } = req.body ?? {};
+  if (typeof allowed !== 'boolean') {
+    return res.status(400).json({ message: 'allowed must be true or false' });
+  }
+
+  try {
+    const aiConsentAt = await UserService.setAiConsent(ownUserId(req), allowed);
+    return res.status(200).json({ ai_consent_at: aiConsentAt });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to update smart features';
+    if (message.includes('not found')) {
+      return res.status(404).json({ message });
+    }
+    console.error('Error updating AI consent:', error);
+    return res.status(500).json({ message: 'Failed to update smart features' });
+  }
+};

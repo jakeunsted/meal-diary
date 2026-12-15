@@ -19,6 +19,7 @@ import RecipeCategoryAssignment from './RecipeCategoryAssignment.model.ts';
 import Subscription from './Subscription.model.ts';
 import TrialRedemption from './TrialRedemption.model.ts';
 import SubscriptionEvent from './SubscriptionEvent.model.ts';
+import AiUsage from './AiUsage.model.ts';
 
 // User <-> FamilyGroup associations
 User.belongsTo(FamilyGroup, { 
@@ -298,6 +299,16 @@ User.hasMany(EmailChangeToken, {
   as: 'emailChangeTokens',
 });
 
+FamilyGroup.hasMany(AiUsage, {
+  foreignKey: 'family_group_id',
+  foreignKeyConstraint: true,
+  as: 'aiUsage',
+});
+AiUsage.belongsTo(FamilyGroup, {
+  foreignKey: 'family_group_id',
+  foreignKeyConstraint: true,
+});
+
 // Export all models
 export {
   User,
@@ -321,4 +332,5 @@ export {
   Subscription,
   TrialRedemption,
   SubscriptionEvent,
+  AiUsage,
 };

@@ -10,6 +10,7 @@ import {
   RecipeIngredient,
   RecipeCategory,
   FamilyMember,
+  AiUsage,
 } from '../db/models/associations.ts';
 import { sortRecipeCategories } from './recipeCategories.service.ts';
 
@@ -23,6 +24,8 @@ export interface UserDataExport {
   recipes: Record<string, any>[];
   mealDiaries: Record<string, any>[];
   shoppingLists: Record<string, any>[];
+  /** Smart feature usage records for the family group: counts and cost only, no content. */
+  aiUsage: Record<string, any>[];
 }
 
 /**
@@ -48,6 +51,7 @@ export const exportUserData = async (userId: number): Promise<UserDataExport> =>
   let recipes: Record<string, any>[] = [];
   let mealDiaries: Record<string, any>[] = [];
   let shoppingLists: Record<string, any>[] = [];
+  let aiUsage: Record<string, any>[] = [];
 
   if (familyGroupId) {
     const group = await FamilyGroup.findByPk(familyGroupId);
@@ -104,6 +108,12 @@ export const exportUserData = async (userId: number): Promise<UserDataExport> =>
       include: [{ model: ShoppingListItem, as: 'items' }],
     });
     shoppingLists = shoppingListRows.map((s) => s.toJSON() as Record<string, any>);
+
+    const aiUsageRows = await AiUsage.findAll({
+      where: { family_group_id: familyGroupId },
+      order: [['created_at', 'ASC']],
+    });
+    aiUsage = aiUsageRows.map((row) => row.toJSON() as Record<string, any>);
   }
 
   return {
@@ -115,5 +125,6 @@ export const exportUserData = async (userId: number): Promise<UserDataExport> =>
     recipes,
     mealDiaries,
     shoppingLists,
+    aiUsage,
   };
 };

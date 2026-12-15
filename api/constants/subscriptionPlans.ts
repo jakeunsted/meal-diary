@@ -1,3 +1,5 @@
+import type { AiFeature } from '@meal-diary/shared';
+
 export const TRIAL_DAYS = 7;
 
 export const PAYMENT_FAILED_BANNER_DAYS = 3;
@@ -10,6 +12,8 @@ export interface PlanLimits {
   canAddRecipeToShoppingList: boolean;
   canCustomizeMealSlots: boolean;
   canUseCustomRecipeCategories: boolean;
+  /** Successful AI requests per family per calendar month (UTC). */
+  aiMonthlyQuota: Record<AiFeature, number>;
 }
 
 export const PLANS = {
@@ -21,6 +25,7 @@ export const PLANS = {
     canAddRecipeToShoppingList: true,
     canCustomizeMealSlots: false,
     canUseCustomRecipeCategories: false,
+    aiMonthlyQuota: { fill_my_week: 1, social_recipe_import: 3, photo_recipe_import: 3 },
   },
   premium: {
     maxFamilyMembers: 8,
@@ -30,5 +35,6 @@ export const PLANS = {
     canAddRecipeToShoppingList: true,
     canCustomizeMealSlots: true,
     canUseCustomRecipeCategories: true,
+    aiMonthlyQuota: { fill_my_week: 12, social_recipe_import: 40, photo_recipe_import: 20 },
   },
 } as const satisfies Record<'free' | 'premium', PlanLimits>;

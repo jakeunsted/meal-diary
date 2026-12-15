@@ -6,6 +6,7 @@ import FamilyGroup from '../../db/models/FamilyGroup.model.ts';
 import Recipe from '../../db/models/Recipe.model.ts';
 import RefreshToken from '../../db/models/RefreshToken.model.ts';
 import Subscription from '../../db/models/Subscription.model.ts';
+import AiUsage from '../../db/models/AiUsage.model.ts';
 import { createUser, deleteUserAccount, isValidEmail, updateUser } from '../user.service.ts';
 import { EntitlementRequiredError } from '../entitlements.service.ts';
 import * as FamilyGroupService from '../familyGroup.service.ts';
@@ -25,6 +26,8 @@ const validInput = {
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  vi.spyOn(AiUsage, 'findAll').mockResolvedValue([] as never);
+  vi.spyOn(AiUsage, 'update').mockResolvedValue([0] as never);
   // No existing user with the same username/email
   vi.spyOn(User, 'findOne').mockResolvedValue(null);
   vi.spyOn(sequelize, 'transaction').mockResolvedValue({
