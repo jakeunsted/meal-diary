@@ -143,4 +143,11 @@ describe('socialDraft.service', () => {
     expect(captionFromPostHtml(html('Create an account or log in to Instagram - A simple, fun way'))).toBeNull();
     expect(captionFromPostHtml(html('Easy dal &amp; rice'))).toBe('Easy dal & rice');
   });
+
+  it("reads TikTok's caption from its embedded JSON", () => {
+    const data = { __DEFAULT_SCOPE__: { 'webapp.video-detail': { itemInfo: { itemStruct: { desc: 'Honey garlic chicken </b> #recipe ' } } } } };
+    const page = `<html><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script></html>`;
+    expect(captionFromPostHtml(page)).toBe('Honey garlic chicken </b> #recipe');
+    expect(captionFromPostHtml('<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">not json</script>')).toBeNull();
+  });
 });

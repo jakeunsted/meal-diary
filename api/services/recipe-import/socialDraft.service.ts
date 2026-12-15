@@ -32,15 +32,25 @@ const metaContent = (html: string, key: string): string | null => {
   return null;
 };
 
+/** TikTok serves no description meta tags, only the post's data as JSON in a script tag. */
+const tiktokCaption = (html: string): string | null => {
+  const json = html.match(/<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/)?.[1];
+  if (!json) return null;
+  try {
+    const desc = JSON.parse(json)?.__DEFAULT_SCOPE__?.['webapp.video-detail']?.itemInfo?.itemStruct?.desc;
+    return typeof desc === 'string' && desc.trim() ? desc.trim() : null;
+  } catch {
+    return null;
+  }
+};
+
 /**
- * The caption from a post's public HTML (`og:description`, else `description`).
+ * The caption from a post's public HTML (`og:description`, else `description`, else TikTok's embedded JSON).
  * Instagram prefixes it with `N likes, N comments - user on date: "…"`; that wrapper is stripped.
- * ponytail: meta tags only, which is what a logged-out fetch gets. If the platforms stop serving them,
- * people paste the caption instead; add embedded-JSON parsing only if that becomes common.
  */
 export const captionFromPostHtml = (html: string): string | null => {
   const description = metaContent(html, 'og:description') ?? metaContent(html, 'description');
-  if (!description) return null;
+  if (!description) return tiktokCaption(html);
   // A login wall serves the platform's own blurb, not a caption.
   if (/^(create an account or )?log in (to|on) (instagram|tiktok)/i.test(description)) return null;
   const wrapped = description.match(/^[^"“]*? - [^"“]*?: ["“]([\s\S]*)["”]\.?$/);
