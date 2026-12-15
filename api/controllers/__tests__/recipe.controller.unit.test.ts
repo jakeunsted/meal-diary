@@ -8,6 +8,9 @@ vi.mock('../../services/recipe-import/import.service.ts', () => ({
 vi.mock('../../services/recipe-import/socialDraft.service.ts', () => ({
   draftSocialRecipe: vi.fn(),
 }));
+vi.mock('../../services/recipe-import/photoDraft.service.ts', () => ({
+  draftPhotoRecipe: vi.fn(),
+}));
 
 vi.mock('../../services/recipe.service.ts', async (importOriginal) => ({
   RecipeDietaryValidationError: (await importOriginal<typeof import('../../services/recipe.service.ts')>())
@@ -42,6 +45,7 @@ import { applyRecipeSync } from '../../services/recipeSync.service.ts';
 import {
   createRecipe,
   deleteRecipe,
+  draftRecipeFromPhoto,
   draftSocialRecipeFromPost,
   getRecipeById,
   getRecipes,
@@ -51,11 +55,13 @@ import {
 } from '../recipe/recipe.controller.ts';
 import {
   InvalidRecipeImportUrlError,
+  PhotoRecipeDraftError,
   RecipeImportParseError,
   SocialRecipeDraftError,
   UnsupportedRecipeImportSiteError,
 } from '../../services/recipe-import/errors.ts';
 import { draftSocialRecipe } from '../../services/recipe-import/socialDraft.service.ts';
+import { draftPhotoRecipe } from '../../services/recipe-import/photoDraft.service.ts';
 import { AiError } from '../../services/ai/errors.ts';
 
 const mockRequest = (body: Record<string, unknown>, familyGroupId = 10, userId = 5) =>
@@ -484,5 +490,57 @@ describe('recipe.controller draftSocialRecipeFromPost', () => {
       expect(res.status).toHaveBeenCalledWith(status);
       if (code) expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ code }));
     }
+  });
+});
+
+describe('recipe.controller draftRecipeFromPhoto', () => {
+  const draftRequest = (body: Record<string, unknown>) =>
+    Object.assign(mockRequest(body), { entitlements: { plan: 'free' } }) as Request;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('returns 200 with the draft and saves nothing', async () => {
+    vi.mocked(draftPhotoRecipe).mockResolvedValue({ name: 'Scones' } as never);
+    const res = mockResponse();
+
+    await draftRecipeFromPhoto(draftRequest({ family_group_id: 10, image: 'abc', media_type: 'image/jpeg' }), res);
+
+    expect(draftPhotoRecipe).toHaveBeenCalledWith({
+      image: 'abc',
+      mediaType: 'image/jpeg',
+      plan: 'free',
+      familyGroupId: 10,
+      userId: 5,
+    });
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(recipeService.createRecipe).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ image: 'abc', media_type: 'image/jpeg' }],
+    [{ family_group_id: 10, media_type: 'image/jpeg' }],
+    [{ family_group_id: 10, image: 'abc', media_type: 'image/heic' }],
+  ])('returns 400 photo_invalid for a bad body (%o)', async (body) => {
+    const res = mockResponse();
+    await draftRecipeFromPhoto(draftRequest(body), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ code: 'photo_invalid' }));
+    expect(draftPhotoRecipe).not.toHaveBeenCalled();
+  });
+
+  it('maps photo and AI errors', async () => {
+    const body = { family_group_id: 10, image: 'abc', media_type: 'image/png' };
+    vi.mocked(draftPhotoRecipe).mockRejectedValueOnce(new PhotoRecipeDraftError('photo_too_large'));
+    const tooLarge = mockResponse();
+    await draftRecipeFromPhoto(draftRequest(body), tooLarge);
+    expect(tooLarge.status).toHaveBeenCalledWith(400);
+    expect(tooLarge.json).toHaveBeenCalledWith(expect.objectContaining({ code: 'photo_too_large' }));
+
+    vi.mocked(draftPhotoRecipe).mockRejectedValueOnce(new AiError('ai_refused'));
+    const refused = mockResponse();
+    await draftRecipeFromPhoto(draftRequest(body), refused);
+    expect(refused.status).toHaveBeenCalledWith(422);
   });
 });

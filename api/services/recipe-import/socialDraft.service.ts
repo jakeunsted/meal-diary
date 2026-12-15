@@ -65,7 +65,7 @@ const fetchPostCaption = async (url: URL): Promise<string> => {
 
 // ---- Turning a caption into a draft -----------------------------------------------------------
 
-const draftSchema = z.object({
+export const draftSchema = z.object({
   name: z.string().nullable(),
   description: z.string().nullable(),
   instructions: z.string().nullable(),
@@ -96,7 +96,7 @@ const clean = (value: string | null | undefined, max = Infinity): string | null 
 };
 
 /** Bounds every field to what the recipe columns accept, then lists what's missing. */
-const toDraft = (
+export const toDraft = (
   parsed: {
     name?: string | null;
     description?: string | null;

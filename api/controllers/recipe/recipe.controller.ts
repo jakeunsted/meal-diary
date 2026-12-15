@@ -1,5 +1,11 @@
 import type { Request, Response } from 'express';
-import { parseRecipeSyncValue, SOCIAL_CAPTION_MAX_LENGTH, type RecipeSyncValue } from '@meal-diary/shared';
+import {
+  parseRecipeSyncValue,
+  PHOTO_RECIPE_MEDIA_TYPES,
+  SOCIAL_CAPTION_MAX_LENGTH,
+  type PhotoRecipeMediaType,
+  type RecipeSyncValue,
+} from '@meal-diary/shared';
 import { User } from '../../db/models/associations.ts';
 import * as recipeService from '../../services/recipe.service.ts';
 import {
@@ -14,8 +20,10 @@ import {
   InvalidRecipeImportUrlError,
   RecipeImportParseError,
   SocialRecipeDraftError,
+  PhotoRecipeDraftError,
 } from '../../services/recipe-import/errors.ts';
 import { draftSocialRecipe } from '../../services/recipe-import/socialDraft.service.ts';
+import { draftPhotoRecipe } from '../../services/recipe-import/photoDraft.service.ts';
 import { handleAiError } from '../../services/ai/errors.ts';
 import { routeParamInt } from '../../utils/routeParam.ts';
 
@@ -372,5 +380,37 @@ export const draftSocialRecipeFromPost = async (req: Request, res: Response) => 
     if (handleAiError(error, res) || handleEntitlementError(error, res)) return;
     console.error('Error drafting social recipe:', error instanceof Error ? error.name : 'unknown');
     return res.status(500).json({ message: 'Failed to preview social recipe' });
+  }
+};
+
+export const draftRecipeFromPhoto = async (req: Request, res: Response) => {
+  try {
+    const { family_group_id, image, media_type } = req.body ?? {};
+    const user = req.user as User;
+    if (
+      !family_group_id ||
+      typeof image !== 'string' ||
+      !image ||
+      !PHOTO_RECIPE_MEDIA_TYPES.includes(media_type)
+    ) {
+      return res.status(400).json({ code: 'photo_invalid', message: 'Family group ID and a JPEG, PNG or WebP photo are required' });
+    }
+
+    const draft = await draftPhotoRecipe({
+      image,
+      mediaType: media_type as PhotoRecipeMediaType,
+      plan: req.entitlements!.plan,
+      familyGroupId: user.dataValues.family_group_id!,
+      userId: user.dataValues.id,
+    });
+    return res.status(200).json(draft);
+  } catch (error) {
+    if (error instanceof PhotoRecipeDraftError) {
+      const message = { photo_invalid: 'This photo cannot be read', photo_too_large: 'This photo is too large' }[error.code];
+      return res.status(400).json({ code: error.code, message });
+    }
+    if (handleAiError(error, res) || handleEntitlementError(error, res)) return;
+    console.error('Error drafting photo recipe:', error instanceof Error ? error.name : 'unknown');
+    return res.status(500).json({ message: 'Failed to preview photo recipe' });
   }
 };

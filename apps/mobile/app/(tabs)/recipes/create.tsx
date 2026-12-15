@@ -10,6 +10,7 @@ import { useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Image,
   Pressable,
   TextInput,
 } from 'react-native';
@@ -25,6 +26,7 @@ import { Button, ButtonSpinner, ButtonText } from '@/components/ui/button';
 import { Heading } from '@/components/ui/heading';
 import { ScreenTitle } from '@/components/ui/ScreenTitle';
 import { Text } from '@/components/ui/text';
+import { pickRecipePhoto, type RecipePhoto } from '@/lib/ai/recipePhoto';
 import { ensureConsent, handleAiError, refreshAiUsage } from '@/lib/ai/smartFeatures';
 import { captureEvent, captureException } from '@/lib/analytics/posthog';
 import { apiFetch, ApiError } from '@/lib/api/client';
@@ -37,7 +39,7 @@ import { useCurrentUser, useEntitlements } from '@/lib/queries/profile';
 import { useCreateRecipe, useImportRecipeFromUrl } from '@/lib/queries/recipes';
 import type { CreateRecipePayload, ImportRecipeFromUrlPayload, Recipe } from '@/types/recipe';
 
-type CreationMode = 'manual' | 'import' | 'social';
+type CreationMode = 'manual' | 'import' | 'social' | 'photo';
 
 const SOCIAL_ERROR_KEYS: Record<string, string> = {
   social_post_unavailable: 'recipeImport.social.errors.unavailable',
@@ -46,6 +48,13 @@ const SOCIAL_ERROR_KEYS: Record<string, string> = {
   social_caption_too_long: 'recipeImport.social.errors.tooLong',
   ai_refused: 'recipeImport.social.errors.refused',
   ai_unavailable: 'recipeImport.social.errors.resting',
+};
+
+const PHOTO_ERROR_KEYS: Record<string, string> = {
+  photo_invalid: 'recipeImport.photo.errors.invalid',
+  photo_too_large: 'recipeImport.photo.errors.tooLarge',
+  ai_refused: 'recipeImport.photo.errors.refused',
+  ai_unavailable: 'recipeImport.photo.errors.resting',
 };
 
 export default function CreateRecipeScreen() {
@@ -74,6 +83,11 @@ export default function CreateRecipeScreen() {
   const [socialDraft, setSocialDraft] = useState<SocialRecipeDraft | null>(null);
   // A link in the link field is always sent as `url`; a lone post link pasted as the caption is too.
   const socialPayload = socialUrl.trim() ? { url: socialUrl.trim() } : classifySharedText(socialCaption);
+  const [photo, setPhoto] = useState<RecipePhoto | null>(null);
+  // Photo and social drafts share the review and save.
+  const isPhoto = creationMode === 'photo';
+  const draftFeature = isPhoto ? 'photo_recipe_import' : 'social_recipe_import';
+  const draftCopy = isPhoto ? 'recipeImport.photo' : 'recipeImport.social';
 
   useEffect(() => {
     if (!importRecipeMutation.isPending) {
@@ -137,6 +151,42 @@ export default function CreateRecipeScreen() {
     }
   };
 
+  const handlePickPhoto = async (source: 'camera' | 'library') => {
+    setSocialError(null);
+    try {
+      const picked = await pickRecipePhoto(source);
+      if (picked) setPhoto(picked);
+    } catch {
+      setSocialError(t(PHOTO_ERROR_KEYS.photo_invalid));
+    }
+  };
+
+  const handlePreviewPhotoRecipe = async () => {
+    if (!familyGroupId || !photo || !(await ensureConsent('photo_recipe_import'))) return;
+
+    setSocialError(null);
+    setIsDrafting(true);
+    try {
+      const draft = await apiFetch<SocialRecipeDraft>('/recipes/import-photo-draft', {
+        method: 'POST',
+        body: { family_group_id: familyGroupId, image: photo.image, media_type: photo.media_type },
+      });
+      setSocialDraft(draft);
+      captureEvent('photo_recipe_drafted');
+      refreshAiUsage();
+    } catch (error) {
+      const code = error instanceof ApiError ? error.code : undefined;
+      const reason =
+        code && PHOTO_ERROR_KEYS[code]
+          ? code
+          : await handleAiError('photo_recipe_import', error, entitlementsQuery.data?.plan ?? 'free');
+      captureEvent('photo_recipe_import_failed', { reason: reason === 'ai_unavailable' ? 'unavailable' : reason });
+      if (reason !== 'quota') setSocialError(t(PHOTO_ERROR_KEYS[reason] ?? 'recipeImport.photo.errors.generic'));
+    } finally {
+      setIsDrafting(false);
+    }
+  };
+
   const handleCancelSocialDraft = () => {
     setSocialDraft(null);
     setCreationMethodVisible(true);
@@ -153,7 +203,11 @@ export default function CreateRecipeScreen() {
       const edited =
         formData.name !== (socialDraft.name ?? '') ||
         (formData.ingredients?.length ?? 0) !== socialDraft.ingredients.length;
-      captureEvent('social_recipe_imported', { edited });
+      if (isPhoto) {
+        captureEvent('photo_recipe_imported', { missing_count: socialDraft.missing.length, edited });
+      } else {
+        captureEvent('social_recipe_imported', { edited });
+      }
       void entitlementsQuery.refetch();
       router.replace(`/(tabs)/recipes/${recipe.id}` as Href);
     } catch (error) {
@@ -428,7 +482,76 @@ export default function CreateRecipeScreen() {
                     </Button>
                   </Box>
                 </Box>
-              ) : creationMode === 'social' && socialDraft ? (
+              ) : creationMode === 'photo' && !socialDraft ? (
+                <Box className="rounded-2xl border border-white/10 bg-surface px-4 py-4" testID="photo-import-card">
+                  <Heading size="md" className="text-ice">
+                    {t('recipeImport.photoOptionTitle')}
+                  </Heading>
+                  <Text className="mt-2 text-sm text-ice/70">{t('recipeImport.photoOptionDescription')}</Text>
+
+                  <Text className="mb-2 mt-4 text-sm font-semibold text-ice">{t('recipeImport.photo.photoLabel')}</Text>
+                  {photo ? (
+                    <Image
+                      source={{ uri: photo.uri }}
+                      resizeMode="contain"
+                      className="mb-3 h-48 w-full rounded-lg bg-base"
+                      testID="photo-import-preview-image"
+                    />
+                  ) : null}
+                  <Box className="flex-row gap-2">
+                    <Button
+                      variant="outline"
+                      className="flex-1"
+                      onPress={() => handlePickPhoto('camera')}
+                      disabled={isDrafting}
+                      testID="photo-import-camera-button"
+                    >
+                      <ButtonText>{t('recipeImport.photo.takePhoto')}</ButtonText>
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="flex-1"
+                      onPress={() => handlePickPhoto('library')}
+                      disabled={isDrafting}
+                      testID="photo-import-library-button"
+                    >
+                      <ButtonText>{t('recipeImport.photo.choosePhoto')}</ButtonText>
+                    </Button>
+                  </Box>
+                  <Text className="mt-2 text-xs text-ice/60">{t('recipeImport.photo.photoHint')}</Text>
+
+                  {socialError ? (
+                    <Box className="mt-4 rounded-lg bg-red-500/15 px-4 py-3" testID="photo-import-error">
+                      <Text className="text-sm text-red-400">{socialError}</Text>
+                    </Box>
+                  ) : null}
+
+                  {isDrafting ? (
+                    <Box className="mt-4 rounded-lg bg-primary/15 px-4 py-3" testID="photo-import-loading">
+                      <Text className="text-sm font-semibold text-ice">{t('recipeImport.photo.loadingTitle')}</Text>
+                    </Box>
+                  ) : null}
+
+                  <Box className="mt-4">
+                    <AiUsageNote feature="photo_recipe_import" />
+                  </Box>
+
+                  <Box className="mt-4 flex-row justify-end gap-2">
+                    <Button variant="ghost" onPress={() => router.back()} disabled={isDrafting}>
+                      <ButtonText>{t('common.cancel')}</ButtonText>
+                    </Button>
+                    <Button
+                      className="bg-primary"
+                      onPress={handlePreviewPhotoRecipe}
+                      disabled={!photo || isDrafting}
+                      testID="photo-import-preview-button"
+                    >
+                      {isDrafting ? <ButtonSpinner color="#F1F5F9" /> : null}
+                      <ButtonText className="text-ice">{t('recipeImport.photo.preview')}</ButtonText>
+                    </Button>
+                  </Box>
+                </Box>
+              ) : (creationMode === 'social' || creationMode === 'photo') && socialDraft ? (
                 <>
                   {socialDraft.missing.length || socialDraft.warnings.length ? (
                     <Box
@@ -447,12 +570,12 @@ export default function CreateRecipeScreen() {
                       ) : null}
                       {socialDraft.warnings.map((warning) => (
                         <Text key={warning} className="mt-1 text-sm text-ice">
-                          {t(`recipeImport.social.warnings.${warning}`)}
+                          {t(`${draftCopy}.warnings.${warning}`)}
                         </Text>
                       ))}
                     </Box>
                   ) : null}
-                  <Text className="mb-4 text-sm text-ice/70">{t('recipeImport.social.checkBeforeSaving')}</Text>
+                  <Text className="mb-4 text-sm text-ice/70">{t(`${draftCopy}.checkBeforeSaving`)}</Text>
                   {submitError ? (
                     <Box className="mb-4 rounded-lg bg-red-500/15 px-4 py-3">
                       <Text className="text-sm text-red-400">{submitError}</Text>
@@ -470,8 +593,8 @@ export default function CreateRecipeScreen() {
                     onCancel={handleCancelSocialDraft}
                   />
                   <Box className="mt-4 flex-row flex-wrap items-center justify-between gap-2">
-                    <AiUsageNote feature="social_recipe_import" />
-                    <AiReportLink feature="social_recipe_import" />
+                    <AiUsageNote feature={draftFeature} />
+                    <AiReportLink feature={draftFeature} />
                   </Box>
                 </>
               ) : creationMode === 'manual' ? (
@@ -535,6 +658,17 @@ export default function CreateRecipeScreen() {
               >
                 <Text className="font-semibold text-ice">{t('recipeImport.socialOptionTitle')}</Text>
                 <Text className="mt-1 text-sm text-ice/70">{t('recipeImport.socialOptionDescription')}</Text>
+              </Pressable>
+            ) : null}
+            {aiEnabled ? (
+              <Pressable
+                accessibilityRole="button"
+                className="rounded-xl border border-white/10 bg-base px-4 py-4"
+                onPress={() => handleSelectCreationMode('photo')}
+                testID="recipe-create-method-photo"
+              >
+                <Text className="font-semibold text-ice">{t('recipeImport.photoOptionTitle')}</Text>
+                <Text className="mt-1 text-sm text-ice/70">{t('recipeImport.photoOptionDescription')}</Text>
               </Pressable>
             ) : null}
           </Box>

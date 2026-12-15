@@ -26,3 +26,11 @@ export class SocialRecipeDraftError extends Error {
     this.name = 'SocialRecipeDraftError';
   }
 }
+
+/** 400 from the photo draft route; `code` is a PhotoRecipeErrorCode. */
+export class PhotoRecipeDraftError extends Error {
+  constructor(public readonly code: 'photo_invalid' | 'photo_too_large') {
+    super(code);
+    this.name = 'PhotoRecipeDraftError';
+  }
+}
