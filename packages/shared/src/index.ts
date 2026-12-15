@@ -6,6 +6,8 @@ export type {
 
 export { AI_FEATURES, isAiFeature } from './ai.ts';
 export type { AiErrorCode, AiFeature } from './ai.ts';
+export { FILL_WEEK_MIN_CANDIDATES, FILL_WEEK_SKIP_CODES } from './fillWeek.ts';
+export type { FillWeekDraft, FillWeekEntry, FillWeekRequest, FillWeekSkip, FillWeekSkipCode } from './fillWeek.ts';
 
 export { FEATURE_FLAGS } from './featureFlags.ts';
 export type { FeatureFlagKey } from './featureFlags.ts';

@@ -254,6 +254,40 @@ describe('meal diary store', () => {
       expect(store.pendingSlots).toEqual([]);
     });
 
+    it('applies Fill my week entries as sync edits on an empty baseline, leaving eaters out', async () => {
+      const store = useMealDiaryStore();
+      goOnline(store);
+      store.currentWeekStart = WEEK;
+      store.weeklyMeals = [day(null)];
+      api.mockResolvedValue({
+        dailyMeals: [day('Lentil dal')],
+        results: [{ status: 'applied', day_of_week: 1, meal_slot_id: 10 }],
+      });
+
+      await store.applyFillWeekEntries([
+        { day_of_week: 1, meal_slot_id: 10, recipe_id: 32, dish: 'Lentil dal' },
+      ]);
+
+      expect(api).toHaveBeenCalledWith(
+        '/api/meal-diaries/9/daily-meals/sync',
+        expect.objectContaining({
+          body: {
+            week_start_date: WEEK,
+            slots: [
+              {
+                day_of_week: 1,
+                meal_slot_id: 10,
+                baseline: { dish: null, recipe_id: null },
+                dish: 'Lentil dal',
+                recipe_id: 32,
+              },
+            ],
+          },
+        })
+      );
+      expect(store.pendingSlots).toEqual([]);
+    });
+
     it('keeps queued eaters when the dish is edited afterwards', async () => {
       const store = useMealDiaryStore();
       store.currentWeekStart = WEEK;

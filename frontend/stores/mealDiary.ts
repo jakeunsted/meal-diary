@@ -725,6 +725,22 @@ export const useMealDiaryStore = defineStore('mealDiary', {
       await this.flushPending();
     },
 
+    /** Queue Fill my week entries as ordinary slot edits in the open week, then sync. Eaters stay as they are. */
+    async applyFillWeekEntries(
+      entries: { day_of_week: number; meal_slot_id: number; recipe_id: number; dish: string }[]
+    ) {
+      await this.ensurePendingLoaded();
+      for (const entry of entries) {
+        await this.queueSlotValue(
+          entry.day_of_week,
+          entry.meal_slot_id,
+          null,
+          slotValue(entry.dish, entry.recipe_id)
+        );
+      }
+      await this.flushPending();
+    },
+
     /**
      * Move or swap two slots in the open week: target edit, then the source edit tagged with
      * move_target so the server holds it back if the target conflicts. Returns whether it swapped,

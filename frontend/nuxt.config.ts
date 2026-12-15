@@ -76,7 +76,8 @@ export default defineNuxtConfig({
     component: 'fa',
     icons: {
       solid: [
-        'house', 
+        'house',
+        'wand-magic-sparkles',
         'list', 
         'plus',
         'circle-user',

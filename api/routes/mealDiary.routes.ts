@@ -1,7 +1,10 @@
 import express from 'express';
 import * as mealDiaryController from '../controllers/meal-diary/mealDiary.controller.ts';
 import * as mealDiaryService from '../services/mealDiary.service.ts';
+import * as fillWeekController from '../controllers/meal-diary/fillWeek.controller.ts';
 import { authenticateToken, requireFamilyMember } from '../middleware/auth.middleware.ts';
+import { requireAi } from '../middleware/ai.middleware.ts';
+import { aiDraftLimiter } from '../middleware/rateLimit.middleware.ts';
 
 const router = express.Router();
 
@@ -606,6 +609,136 @@ router.post('/:family_group_id/daily-meals/sync', authenticateToken, requireFami
 router.post('/:family_group_id/daily-meals/sync/resolve', authenticateToken, requireFamilyMember, async (req, res, next) => {
   try {
     await mealDiaryController.resolveDailyMealSyncForFamilyGroup(req, res);
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * @openapi
+ * components:
+ *   schemas:
+ *     FillWeekRequest:
+ *       type: object
+ *       required: [week_start_date]
+ *       properties:
+ *         week_start_date:
+ *           type: string
+ *           format: date
+ *         meal_slot_ids:
+ *           type: array
+ *           items: { type: integer }
+ *           description: Only these meal slots. Omitted means every slot.
+ *         quick_days:
+ *           type: array
+ *           items: { type: integer, minimum: 1, maximum: 7 }
+ *           description: Days that want quick recipes (draft only).
+ *     FillWeekDraft:
+ *       type: object
+ *       properties:
+ *         entries:
+ *           type: array
+ *           items:
+ *             type: object
+ *             properties:
+ *               day_of_week: { type: integer }
+ *               meal_slot_id: { type: integer }
+ *               recipe_id: { type: integer }
+ *               recipe_name: { type: string }
+ *               eater_ids: { $ref: '#/components/schemas/EaterIds' }
+ *               reason: { type: string, nullable: true }
+ *         skipped:
+ *           type: array
+ *           items:
+ *             type: object
+ *             properties:
+ *               day_of_week: { type: integer }
+ *               meal_slot_id: { type: integer }
+ *               code:
+ *                 type: string
+ *                 enum: [not_picked, unknown_recipe, repeat, clash, slot_not_empty]
+ */
+
+/**
+ * @openapi
+ * /meal-diaries/{family_group_id}/fill-week/draft:
+ *   post:
+ *     summary: Draft recipes for the week's empty slots with AI
+ *     description: >
+ *       Writes nothing to the diary. Only empty slots on today or later get entries, from family
+ *       recipes that suit everyone eating there (checked in code, before and after the AI call).
+ *       Apply kept entries through POST /daily-meals/sync.
+ *     tags: [MealDiaries]
+ *     parameters:
+ *       - in: path
+ *         name: family_group_id
+ *         schema: { type: integer }
+ *         required: true
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/FillWeekRequest' }
+ *     responses:
+ *       200:
+ *         description: The draft
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/FillWeekDraft' }
+ *       403:
+ *         description: ai_consent_required, quota used (ENTITLEMENT_REQUIRED) or a week outside the plan
+ *       422:
+ *         description: not_enough_recipes or ai_refused
+ *       502:
+ *         description: ai_invalid_output
+ *       503:
+ *         description: ai_unavailable (offer shuffle instead)
+ */
+router.post(
+  '/:family_group_id/fill-week/draft',
+  authenticateToken,
+  aiDraftLimiter,
+  requireAi('fill_my_week'),
+  async (req, res, next) => {
+    try {
+      await fillWeekController.draftFillWeekForFamilyGroup(req, res);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+/**
+ * @openapi
+ * /meal-diaries/{family_group_id}/fill-week/shuffle:
+ *   post:
+ *     summary: Fill the week's empty slots at random from suitable recipes, without AI
+ *     description: Same candidates and checks as the draft. No AI, no quota. Writes nothing to the diary.
+ *     tags: [MealDiaries]
+ *     parameters:
+ *       - in: path
+ *         name: family_group_id
+ *         schema: { type: integer }
+ *         required: true
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/FillWeekRequest' }
+ *     responses:
+ *       200:
+ *         description: The draft (reasons are null)
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/FillWeekDraft' }
+ *       403:
+ *         description: Access denied, or a week outside the plan
+ *       422:
+ *         description: not_enough_recipes
+ */
+router.post('/:family_group_id/fill-week/shuffle', authenticateToken, requireFamilyMember, async (req, res, next) => {
+  try {
+    await fillWeekController.shuffleFillWeekForFamilyGroup(req, res);
   } catch (error) {
     next(error);
   }
