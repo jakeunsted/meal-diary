@@ -66,3 +66,17 @@ Without these keys (or on Expo web), upgrade CTAs open `${EXPO_PUBLIC_WEB_URL}/p
 ### Dev builds
 
 Real purchases need a **Play testing / EAS / `expo run:android` build** with native modules. Expo Go only runs RevenueCat Browser Mode and cannot fetch Play products. After installing `react-native-purchases`, rebuild the native app (`npx expo run:android` or EAS).
+
+## iOS release builds (Xcode, not EAS)
+
+Built locally like Android, from the generated `ios/` project (not committed):
+
+1. `npx expo prebuild --platform ios --clean`, then `cd ios && LANG=en_US.UTF-8 pod install` (CocoaPods fails without a UTF-8 locale).
+2. `npm run archive:ios` (or Product → Archive in Xcode). Release builds bundle with `.env.production`; `constants/env.ts` refuses local hosts.
+3. Xcode Organizer → Distribute App → App Store Connect, then TestFlight.
+
+Bump versions first with `npm run bump-version -- --patch|--minor` (sets `ios.buildNumber` too).
+
+### Share extension
+
+`expo-share-intent` adds an "Add to Meal Diary" share extension (iOS) and a `text/*` SEND intent filter (Android). Shared links or text open recipe create in social import mode (`app/+native-intent.tsx` routes the iOS `mealdiary://dataUrl=` URL). The extension needs the App Group `group.uk.co.mealdiary.app` on both the app and extension App IDs; Xcode automatic signing registers it.

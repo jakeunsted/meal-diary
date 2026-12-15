@@ -1,7 +1,8 @@
 import { Inter_400Regular, Inter_600SemiBold, useFonts } from '@expo-google-fonts/inter';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { Stack, useRouter, type ErrorBoundaryProps } from 'expo-router';
+import { Stack, usePathname, useRouter, type ErrorBoundaryProps } from 'expo-router';
+import { ShareIntentProvider, useShareIntentContext } from 'expo-share-intent';
 import * as SplashScreen from 'expo-splash-screen';
 import { PostHogErrorBoundary, PostHogProvider, type PostHogErrorBoundaryFallbackProps } from 'posthog-react-native';
 import { useEffect, type ReactNode } from 'react';
@@ -90,6 +91,17 @@ function RootLayoutNav() {
   useRecipeSync(familyGroupId ?? undefined);
   useRevenueCatIdentity();
 
+  // A post shared from Instagram, TikTok or a browser opens recipe create, which reads it.
+  // iOS gets there through +native-intent; Android's SEND intent has no URL, so push here.
+  // ponytail: signed-out shares land on login and are dropped; keep them across login if people ask.
+  const { hasShareIntent } = useShareIntentContext();
+  const pathname = usePathname();
+  useEffect(() => {
+    if (Platform.OS === 'android' && hasShareIntent && pathname !== '/recipes/create') {
+      router.push('/recipes/create');
+    }
+  }, [hasShareIntent, pathname, router]);
+
   useEffect(() => {
     void initializeAuth();
   }, [initializeAuth]);
@@ -160,24 +172,26 @@ export default function RootLayout() {
   }
 
   return (
-    <GluestackUIProvider mode="dark">
-      <OptionalPostHogProvider>
-        <QueryClientProvider client={queryClient}>
-          <SafeAreaProvider>
-            <GestureHandlerRootView style={{ flex: 1 }}>
-              <KeyboardProvider
-                statusBarTranslucent
-                navigationBarTranslucent
-                preserveEdgeToEdge
-              >
-                <RootLayoutNav />
-                <RecipeSyncReviewHost />
-                <AnalyticsConsentModal />
-              </KeyboardProvider>
-            </GestureHandlerRootView>
-          </SafeAreaProvider>
-        </QueryClientProvider>
-      </OptionalPostHogProvider>
-    </GluestackUIProvider>
+    <ShareIntentProvider>
+      <GluestackUIProvider mode="dark">
+        <OptionalPostHogProvider>
+          <QueryClientProvider client={queryClient}>
+            <SafeAreaProvider>
+              <GestureHandlerRootView style={{ flex: 1 }}>
+                <KeyboardProvider
+                  statusBarTranslucent
+                  navigationBarTranslucent
+                  preserveEdgeToEdge
+                >
+                  <RootLayoutNav />
+                  <RecipeSyncReviewHost />
+                  <AnalyticsConsentModal />
+                </KeyboardProvider>
+              </GestureHandlerRootView>
+            </SafeAreaProvider>
+          </QueryClientProvider>
+        </OptionalPostHogProvider>
+      </GluestackUIProvider>
+    </ShareIntentProvider>
   );
 }
