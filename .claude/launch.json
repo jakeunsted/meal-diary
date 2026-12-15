@@ -9,10 +9,11 @@
         "start",
         "--web",
         "--port",
-        "3002"
+        "3002",
+        "--clear"
       ],
       "env": {
-        "EXPO_PACKAGER_PROXY_URL": "https://dev-app.mealdiary.co.uk"
+        "EXPO_PUBLIC_API_URL": "http://localhost:3001"
       },
       "cwd": "apps/mobile",
       "port": 3002
@@ -25,7 +26,11 @@
         "dev",
         "--workspace=nuxt-app"
       ],
-      "port": 3000
+      "port": 3000,
+      "env": {
+        "BASE_URL": "http://localhost:3001",
+        "API_INTERNAL_URL": "http://localhost:3001"
+      }
     },
     {
       "name": "frontend-prod",
@@ -36,6 +41,19 @@
         "--workspace=nuxt-app"
       ],
       "port": 3000
+    },
+    {
+      "name": "api",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--workspace=meal-diary-api"
+      ],
+      "env": {
+        "DEV_DB_HOST": "localhost"
+      },
+      "port": 3001
     }
   ]
 }

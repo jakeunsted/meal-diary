@@ -1,7 +1,7 @@
 import { Inter_400Regular, Inter_600SemiBold, useFonts } from '@expo-google-fonts/inter';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { Stack, usePathname, useRouter, type ErrorBoundaryProps } from 'expo-router';
+import { Stack, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import { ShareIntentProvider, useShareIntentContext } from 'expo-share-intent';
 import * as SplashScreen from 'expo-splash-screen';
 import { PostHogErrorBoundary, PostHogProvider, type PostHogErrorBoundaryFallbackProps } from 'posthog-react-native';
@@ -93,14 +93,16 @@ function RootLayoutNav() {
 
   // A post shared from Instagram, TikTok or a browser opens recipe create, which reads it.
   // iOS gets there through +native-intent; Android's SEND intent has no URL, so push here.
-  // ponytail: signed-out shares land on login and are dropped; keep them across login if people ask.
+  // Only from inside the tabs (signed in, in a family): pushing from login fights its redirect in a loop,
+  // and login's post-auth replace would cover the screen. The share stays pending until then.
   const { hasShareIntent } = useShareIntentContext();
   const pathname = usePathname();
+  const inTabs = useSegments()[0] === '(tabs)';
   useEffect(() => {
-    if (Platform.OS === 'android' && hasShareIntent && pathname !== '/recipes/create') {
+    if (Platform.OS === 'android' && hasShareIntent && inTabs && pathname !== '/recipes/create') {
       router.push('/recipes/create');
     }
-  }, [hasShareIntent, pathname, router]);
+  }, [hasShareIntent, inTabs, pathname, router]);
 
   useEffect(() => {
     void initializeAuth();
